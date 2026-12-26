@@ -1,0 +1,14 @@
+{
+  "name": "circall-bsl",
+  "version": "1.0.0",
+  "description": "Circall: OAuth group video calling and chat with BSL 1.3.4",
+  "main": "app.bzg",
+  "scripts": {
+    "start": "bonezegei app.bzg"
+  },
+  "dependencies": {
+    "http": "^1.0.0",
+    "sqlite": "^1.0.0"
+  },
+  "license": "MIT"
+}

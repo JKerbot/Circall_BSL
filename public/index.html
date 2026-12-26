@@ -1,0 +1,802 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#800000" />
+    <meta
+      name="description"
+      content="Circall brings your circle together with team video calls and real-time chat."
+    />
+    <title>Circall - a call for your circle.</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/dashboard.css" />
+    <link rel="stylesheet" href="/call.css" />
+  </head>
+  <body>
+    <svg
+      aria-hidden="true"
+      style="position: absolute; width: 0; height: 0; overflow: hidden"
+    >
+      <defs>
+        <symbol id="i-camera" viewBox="0 0 24 24">
+          <rect x="3" y="6" width="12" height="12" rx="3" />
+          <path d="m15 10 6-3v10l-6-3" />
+        </symbol>
+        <symbol id="i-mic" viewBox="0 0 24 24">
+          <rect x="9" y="3" width="6" height="12" rx="3" />
+          <path d="M6 11v2a6 6 0 0 0 12 0v-2M12 19v3m-3 0h6" />
+        </symbol>
+        <symbol id="i-chat" viewBox="0 0 24 24">
+          <path d="M21 11a8 8 0 0 1-8 8H7l-4 3V11a9 9 0 0 1 18 0Z" />
+          <path d="M7 9h10M7 13h6" />
+        </symbol>
+        <symbol id="i-link" viewBox="0 0 24 24">
+          <path
+            d="m10 13 4-4M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0m0 2 1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0"
+            transform="translate(2 0)"
+          />
+        </symbol>
+        <symbol id="i-shield" viewBox="0 0 24 24">
+          <path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6Z" />
+          <path d="m8 12 3 3 5-6" />
+        </symbol>
+        <symbol id="i-send" viewBox="0 0 24 24">
+          <path d="m3 3 19 9-19 9 4-9Zm4 9h15" />
+        </symbol>
+        <symbol id="i-phone" viewBox="0 0 24 24">
+          <path d="M3 8c5-4 13-4 18 0v6l-5-1v-3a14 14 0 0 0-8 0v3l-5 1Z" />
+        </symbol>
+        <symbol id="i-close" viewBox="0 0 24 24">
+          <path d="m6 6 12 12M6 18 18 6" />
+        </symbol>
+        <symbol id="i-menu" viewBox="0 0 24 24">
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </symbol>
+        <symbol id="i-settings" viewBox="0 0 24 24">
+          <path
+            d="m10 3-1 3-3 1-2 3 2 2v3l2 2 3-1 2 2 3-1 1-3 3-2-1-3-3-1-1-3Z"
+          />
+          <circle cx="12" cy="11" r="3" />
+        </symbol>
+        <symbol id="i-screen" viewBox="0 0 24 24">
+          <rect x="2" y="3" width="20" height="14" rx="2" />
+          <path d="M8 21h8m-4-4v4m0-7V7m-3 3 3-3 3 3" />
+        </symbol>
+        <symbol id="i-people" viewBox="0 0 24 24">
+          <circle cx="9" cy="8" r="3" />
+          <path
+            d="M3 21v-4a6 6 0 0 1 12 0v4M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v2"
+          />
+        </symbol>
+        <symbol id="i-fullscreen" viewBox="0 0 24 24">
+          <path d="M8 3H3v5m13-5h5v5M3 16v5h5m8 0h5v-5" />
+        </symbol>
+        <symbol id="i-hand" viewBox="0 0 24 24">
+          <path
+            d="M8 12V5a2 2 0 0 1 4 0v7-9a2 2 0 0 1 4 0v9-6a2 2 0 0 1 4 0v10a7 7 0 0 1-12 5l-5-6a2 2 0 0 1 3-2l2 2"
+          />
+        </symbol>
+        <symbol id="i-grid" viewBox="0 0 24 24">
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+        </symbol>
+        <symbol id="i-clock" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </symbol>
+        <symbol id="i-calendar" viewBox="0 0 24 24">
+          <rect x="3" y="5" width="18" height="16" rx="2" />
+          <path d="M7 3v4m10-4v4M3 11h18m-13 5h3" />
+        </symbol>
+        <symbol id="i-history" viewBox="0 0 24 24">
+          <path d="M4 9a9 9 0 1 1 0 7M4 3v6h6m2-2v5l3 2" />
+        </symbol>
+      </defs>
+    </svg>
+    <section id="login" class="login-layout" hidden>
+      <div class="login-copy">
+        <header class="login-top">
+          <a class="brand" href="/" aria-label="Circall home"
+            ><span class="brand-mark" aria-hidden="true"
+              ><span class="circle-mark"></span></span
+            >Circall<span class="brand-dot">.</span></a
+          ><span class="pill"
+            ><span class="dot"></span> Made for your circle</span
+          >
+        </header>
+        <div class="login-main">
+          <span class="eyebrow">YOUR CIRCLE. ONE CALL AWAY.</span>
+          <h1>Your circle.<br />A little <em>closer.</em></h1>
+          <p>
+            Team huddles. Big ideas. Quick catch-ups. Bring your circle
+            together, wherever you are.
+          </p>
+          <div class="login-actions">
+            <a class="oauth" href="/login/google"
+              ><svg viewBox="0 0 24 24" aria-hidden="true" style="stroke: none">
+                <path
+                  fill="#4285f4"
+                  d="M21.6 12.2c0-.7-.1-1.4-.2-2.1H12v4h5.4a4.6 4.6 0 0 1-2 3v2.5h3.3c1.9-1.8 2.9-4.3 2.9-7.4Z"
+                />
+                <path
+                  fill="#34a853"
+                  d="M12 22c2.7 0 5-.9 6.7-2.4l-3.3-2.5a6 6 0 0 1-9-3.1H3v2.6A10 10 0 0 0 12 22Z"
+                />
+                <path
+                  fill="#fbbc05"
+                  d="M6.4 14a6 6 0 0 1 0-4V7.4H3a10 10 0 0 0 0 9.2Z"
+                />
+                <path
+                  fill="#ea4335"
+                  d="M12 6c1.5 0 2.8.5 3.9 1.5l2.9-2.9A10 10 0 0 0 3 7.4L6.4 10A6 6 0 0 1 12 6Z"
+                /></svg
+              >Continue with Google</a
+            ><a class="oauth github" href="/login/github"
+              ><svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M9 21v-4c-4 1-4-2-6-2m12 6v-4c0-1 .3-1.7 0-2 4-.5 5-2.5 5-5 0-1-.3-2-1-3 .2-1 0-2-.5-3-2 0-3 1-3 1-2-.5-4-.5-6 0 0 0-1-1-3-1-.5 1-.7 2-.5 3-.7 1-1 2-1 3 0 2.5 1 4.5 5 5"
+                /></svg
+              >Continue with GitHub</a
+            >
+          </div>
+          <div class="privacy">
+            <svg aria-hidden="true"><use href="#i-shield" /></svg
+            ><span
+              >Sign in with an account you trust.<br />Your password stays with
+              Google or GitHub.</span
+            >
+          </div>
+        </div>
+        <footer class="login-footer">
+          <span>A call for your circle.</span><span>Powered by BSL 1.3.4</span>
+        </footer>
+      </div>
+      <aside class="login-art" aria-label="Circall brings your circle together">
+        <div class="illustration" aria-hidden="true">
+          <div class="art-card">
+            <span class="face"></span
+            ><span class="art-label">Good to see you.</span>
+          </div>
+          <div class="art-card">
+            <span class="face"></span><span class="art-label">You too!</span>
+          </div>
+          <span class="connection"
+            ><span class="dot"></span> A connection that matters</span
+          >
+        </div>
+        <div class="art-title">
+          <span class="eyebrow">GOOD COMPANY. GREAT CONVERSATIONS.</span>
+          <h2>Your people.<br />Your circle. Your call.</h2>
+          <p>
+            Face-to-face video and real-time chat.<br />No downloads. Just a
+            link and a hello.
+          </p>
+        </div>
+        <span class="art-note"
+          >Up to 8 people &middot; Right in your browser</span
+        >
+      </aside>
+    </section>
+    <main id="app" hidden>
+      <header class="app-header">
+        <div class="header-brand">
+          <button
+            id="nav-toggle"
+            class="header-menu"
+            aria-label="Open navigation"
+            aria-haspopup="dialog"
+            aria-controls="site-navigation"
+            aria-expanded="false"
+          >
+            <svg aria-hidden="true"><use href="#i-menu" /></svg></button
+          ><button
+            id="brand-toggle"
+            class="brand"
+            aria-label="Circall navigation"
+            aria-haspopup="dialog"
+            aria-controls="site-navigation"
+          >
+            <span class="brand-mark" aria-hidden="true"
+              ><span class="circle-mark"></span></span
+            >Circall<span class="brand-dot">.</span>
+          </button>
+        </div>
+        <div class="header-right">
+          <div id="identity" class="identity"></div>
+          <button id="logout" class="text-button" type="button">Log out</button>
+        </div>
+      </header>
+      <section
+        id="dashboard-view"
+        class="dashboard-layout"
+        aria-label="Your dashboard"
+        hidden
+      >
+        <div class="dashboard-content">
+          <header class="dashboard-heading">
+            <div>
+              <p class="eyebrow" id="dashboard-date"></p>
+              <h1 id="dashboard-greeting">Your circle starts here.</h1>
+              <p class="muted">A little planning. A lot more together.</p>
+            </div>
+            <button id="schedule-open" class="dash-button primary">
+              + Schedule a call
+            </button>
+          </header>
+          <p
+            id="dashboard-feedback"
+            class="dashboard-feedback"
+            role="status"
+            hidden
+          ></p>
+          <div
+            id="dashboard-error"
+            class="dashboard-error"
+            role="alert"
+            hidden
+          ></div>
+          <div id="dashboard-overview">
+            <div class="dashboard-hero-grid">
+              <section class="dashboard-hero">
+                <span class="eyebrow">NO NEED TO WAIT</span>
+                <h2>Good company.<br />One call away.</h2>
+                <p>
+                  Make a little space for your people. Start an instant call and
+                  invite your circle with a link.
+                </p>
+                <button id="start-call" class="dash-button gold">
+                  <svg aria-hidden="true"><use href="#i-camera" /></svg> Start a
+                  call</button
+                ><span
+                  class="hero-circle hero-circle-one"
+                  aria-hidden="true"
+                ></span
+                ><span
+                  class="hero-circle hero-circle-two"
+                  aria-hidden="true"
+                ></span>
+              </section>
+              <section class="next-call-card">
+                <div class="section-heading">
+                  <h2>Next on your calendar</h2>
+                  <span class="calendar-icon" aria-hidden="true">▦</span>
+                </div>
+                <div id="next-call">
+                  <p class="empty-title">A little breathing room.</p>
+                  <p class="muted">
+                    Your next scheduled call will appear here.
+                  </p>
+                </div>
+                <p class="timezone-note" id="timezone-note"></p>
+              </section>
+            </div>
+            <div class="dashboard-stats">
+              <div>
+                <span class="stat-icon" aria-hidden="true">◷</span>
+                <div>
+                  <strong id="stat-upcoming">—</strong
+                  ><span>Upcoming calls</span>
+                </div>
+              </div>
+              <div>
+                <span class="stat-icon" aria-hidden="true">▦</span>
+                <div>
+                  <strong id="stat-scheduled">—</strong
+                  ><span>Scheduled by you</span>
+                </div>
+              </div>
+              <div>
+                <span class="stat-icon" aria-hidden="true">↺</span>
+                <div>
+                  <strong id="stat-history">—</strong
+                  ><span>Recent calls joined</span>
+                </div>
+              </div>
+            </div>
+            <form id="join-link-form" class="join-link-form">
+              <label for="join-link-input">Have an invitation?</label
+              ><input
+                id="join-link-input"
+                placeholder="Paste a Circall link or room code"
+                autocomplete="off"
+                required
+              /><button class="dash-button secondary" type="submit">
+                Open call <span aria-hidden="true">↗</span>
+              </button>
+            </form>
+          </div>
+          <nav class="dashboard-tabs" aria-label="Dashboard views">
+            <button data-filter="overview" aria-current="page">Overview</button
+            ><button data-filter="upcoming">Upcoming calls</button
+            ><button data-filter="scheduled">Scheduled calls</button
+            ><button data-filter="history">Call history</button>
+          </nav>
+          <section class="dashboard-list-section">
+            <div class="section-heading">
+              <div>
+                <h2 id="dashboard-list-title">Coming up</h2>
+                <p class="muted" id="dashboard-list-subtitle">
+                  The next conversations to look forward to.
+                </p>
+              </div>
+              <button
+                id="dashboard-refresh"
+                class="dash-button subtle"
+                aria-label="Refresh dashboard"
+              >
+                ↻ Refresh
+              </button>
+            </div>
+            <div id="dashboard-list" aria-live="polite">
+              <p class="dashboard-empty">Loading your calls…</p>
+            </div>
+          </section>
+          <footer class="dashboard-footer">
+            <span>Circall · A call for your circle.</span
+            ><span>Your plans, in one place.</span>
+          </footer>
+        </div>
+      </section>
+      <div class="workspace" id="call-view" hidden>
+        <section class="stage" aria-label="Video call">
+          <div class="stage-heading">
+            <div>
+              <h1 id="call-title">Your circle, together</h1>
+              <p class="muted" id="call-details">
+                Good conversations start with your people.
+              </p>
+            </div>
+            <div class="stage-tools">
+              <span
+                id="call-elapsed"
+                class="call-elapsed"
+                aria-label="Call duration"
+                >00:00</span
+              >
+              <button id="save-call" class="text-button" hidden>
+                Save call
+              </button>
+              <span class="pill"
+                ><span class="dot"></span
+                ><span id="participant-count">Not in call</span></span
+              ><span id="copy-feedback" role="status"></span
+              ><button
+                id="copy-link"
+                class="icon-button"
+                aria-label="Copy invitation link"
+                title="Copy invitation link"
+              >
+                <svg aria-hidden="true"><use href="#i-link" /></svg>
+              </button>
+            </div>
+          </div>
+          <div id="prejoin-notice" class="prejoin-notice">
+            <div>
+              <strong>You're in the waiting space</strong
+              ><span>Check your camera and audio before joining.</span>
+            </div>
+            <button id="preview-camera" class="preview-button">
+              <svg aria-hidden="true"><use href="#i-camera" /></svg>Preview
+              camera
+            </button>
+          </div>
+          <div class="videos" id="videos" data-count="1">
+            <figure id="local-tile" class="camera-off">
+              <div class="tile-fallback">
+                <span id="local-avatar" class="avatar">Y</span
+                ><small id="local-hint"
+                  >Your space is ready. Join when you are.</small
+                >
+              </div>
+              <video id="local" autoplay muted playsinline></video>
+              <figcaption>
+                <span class="person" id="local-name">You</span
+                ><span class="tile-state" id="local-state">Not in call</span>
+              </figcaption>
+            </figure>
+          </div>
+          <div class="stage-footer">
+            <div class="controls" aria-label="Call controls">
+              <button
+                id="audio-toggle"
+                class="control"
+                aria-pressed="true"
+                aria-label="Microphone on"
+                title="Toggle microphone"
+              >
+                <svg aria-hidden="true"><use href="#i-mic" /></svg
+                ><span class="label">Mic on</span></button
+              ><button
+                id="video-toggle"
+                class="control"
+                aria-pressed="true"
+                aria-label="Camera on"
+                title="Toggle camera"
+              >
+                <svg aria-hidden="true"><use href="#i-camera" /></svg
+                ><span class="label">Camera on</span></button
+              ><button
+                id="screen-share"
+                class="control"
+                disabled
+                aria-label="Present screen"
+                aria-pressed="false"
+                title="Present screen"
+              >
+                <svg aria-hidden="true"><use href="#i-screen" /></svg
+                ><span class="label">Present</span>
+              </button>
+              <button
+                id="hand-toggle"
+                class="control"
+                disabled
+                aria-label="Raise hand"
+                aria-pressed="false"
+                title="Raise hand"
+              >
+                <svg aria-hidden="true"><use href="#i-hand" /></svg
+                ><span class="label">Raise hand</span>
+              </button>
+              <button
+                id="settings-open"
+                class="control"
+                aria-label="Call settings"
+                title="Call settings"
+              >
+                <svg aria-hidden="true"><use href="#i-settings" /></svg
+                ><span class="label">Settings</span>
+              </button>
+              <button
+                id="people-toggle"
+                class="control"
+                aria-label="Show participants"
+                aria-controls="people-panel"
+                aria-expanded="false"
+                title="Participants"
+              >
+                <svg aria-hidden="true"><use href="#i-people" /></svg
+                ><span class="label">People</span
+                ><span id="people-count" class="control-count">1</span>
+              </button>
+              <button
+                id="chat-toggle"
+                class="control"
+                aria-label="Open chat"
+                aria-controls="chat-panel"
+                aria-expanded="false"
+                title="In-call messages"
+              >
+                <svg aria-hidden="true"><use href="#i-chat" /></svg
+                ><span class="label">Chat</span>
+              </button>
+              <button
+                id="fullscreen-toggle"
+                class="control"
+                aria-label="Toggle fullscreen"
+                title="Fullscreen"
+              >
+                <svg aria-hidden="true"><use href="#i-fullscreen" /></svg
+                ><span class="label">Fullscreen</span></button
+              ><span class="control-divider"></span
+              ><button id="join" class="control primary">
+                <svg aria-hidden="true"><use href="#i-camera" /></svg>Join call</button
+              ><button
+                id="leave"
+                class="control leave"
+                disabled
+                aria-label="Leave call"
+                title="Leave call"
+              >
+                <svg aria-hidden="true"><use href="#i-phone" /></svg
+                ><span class="label">Leave</span>
+              </button>
+            </div>
+            <p id="status" class="status-line" role="status">
+              Ready when you are. Join to turn on your devices.
+            </p>
+          </div>
+          <footer class="app-bottom">
+            <span>A call for your circle.</span
+            ><span>Circall &middot; Powered by BSL</span>
+          </footer>
+        </section>
+        <aside class="chat" id="chat-panel" aria-label="Group chat">
+          <header class="chat-heading">
+            <div>
+              <h2>In this conversation</h2>
+              <p>A thought, a link, a little hello.</p>
+            </div>
+            <span class="pill" id="message-count">0</span
+            ><button
+              id="chat-close"
+              class="icon-button"
+              aria-label="Close chat"
+            >
+              <svg aria-hidden="true"><use href="#i-close" /></svg>
+            </button>
+          </header>
+          <div
+            id="chat-log"
+            role="log"
+            aria-live="polite"
+            aria-label="Chat messages"
+          >
+            <div class="chat-empty" id="chat-empty">
+              <span
+                ><svg aria-hidden="true"><use href="#i-chat" /></svg
+              ></span>
+              <h3>Say the first hello.</h3>
+              <p>
+                Join the call to share a message.<br />Conversations live in the
+                moment and<br />clear when you sign out.
+              </p>
+            </div>
+          </div>
+          <form id="chat-form">
+            <div class="composer">
+              <input
+                id="chat-input"
+                aria-label="Message"
+                maxlength="1000"
+                placeholder="Send a little hello..."
+                autocomplete="off"
+                disabled
+              /><button
+                id="chat-send"
+                type="submit"
+                aria-label="Send message"
+                title="Send message"
+                disabled
+              >
+                <svg aria-hidden="true"><use href="#i-send" /></svg>
+              </button>
+            </div>
+            <p class="chat-note">
+              Only people in this call can see your messages.
+            </p>
+          </form>
+        </aside>
+        <aside id="people-panel" class="people-panel" aria-label="Participants">
+          <header class="chat-heading">
+            <div>
+              <h2>People in this circle</h2>
+              <p id="people-summary">Just you for now</p>
+            </div>
+            <button
+              id="people-close"
+              class="icon-button"
+              aria-label="Close participants"
+            >
+              <svg aria-hidden="true"><use href="#i-close" /></svg>
+            </button>
+          </header>
+          <div id="people-list"></div>
+          <div class="people-footer">
+            Share this call's link to bring your circle together.
+          </div>
+        </aside>
+      </div>
+    </main>
+    <dialog id="site-navigation" aria-labelledby="site-navigation-title">
+      <header class="nav-drawer-heading">
+        <span class="brand"
+          ><span class="brand-mark" aria-hidden="true"
+            ><span class="circle-mark"></span></span
+          >Circall<span class="brand-dot">.</span></span
+        ><button
+          id="nav-close"
+          class="icon-button"
+          aria-label="Close navigation"
+        >
+          <svg aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </header>
+      <h2 class="eyebrow" id="site-navigation-title">YOUR SPACE</h2>
+      <nav class="drawer-links" aria-label="Main navigation">
+        <a href="/#overview" data-nav-view="overview"
+          ><svg aria-hidden="true"><use href="#i-grid" /></svg>Dashboard</a
+        ><a href="/#upcoming" data-nav-view="upcoming"
+          ><svg aria-hidden="true"><use href="#i-clock" /></svg>Upcoming
+          calls</a
+        ><a href="/#scheduled" data-nav-view="scheduled"
+          ><svg aria-hidden="true"><use href="#i-calendar" /></svg>Scheduled
+          calls</a
+        ><a href="/#history" data-nav-view="history"
+          ><svg aria-hidden="true"><use href="#i-history" /></svg>Call
+          history</a
+        >
+      </nav>
+      <div class="drawer-note">
+        <span class="circle-mark" aria-hidden="true"></span
+        ><strong>A call for your circle.</strong>
+        <p>Good conversations start<br />with your people.</p>
+      </div>
+    </dialog>
+    <dialog id="device-settings" aria-labelledby="settings-title">
+      <header class="settings-heading">
+        <div>
+          <span class="eyebrow">MAKE YOURSELF COMFORTABLE</span>
+          <h2 id="settings-title">Call settings</h2>
+        </div>
+        <button
+          id="settings-close"
+          class="icon-button"
+          aria-label="Close settings"
+        >
+          <svg aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </header>
+      <div class="settings-preview">
+        <video id="settings-video" autoplay muted playsinline></video>
+        <div id="settings-preview-empty">
+          <svg aria-hidden="true"><use href="#i-camera" /></svg
+          ><span>Preview before you join</span>
+        </div>
+        <span class="preview-private"
+          >Only you can see this preview before joining</span
+        >
+      </div>
+      <p id="device-status" role="status">
+        Choose your camera and microphone, then test them.
+      </p>
+      <p id="settings-error" role="alert" hidden></p>
+      <div class="device-settings-grid">
+        <label
+          >Camera<select id="camera-select" aria-label="Camera device">
+            <option value="">Automatic camera</option>
+          </select></label
+        ><label
+          >Microphone<select
+            id="microphone-select"
+            aria-label="Microphone device"
+          >
+            <option value="">Automatic microphone</option>
+          </select></label
+        >
+      </div>
+      <div class="mic-test-row">
+        <span>Microphone level</span
+        ><meter
+          id="mic-level"
+          min="0"
+          max="100"
+          value="0"
+          aria-label="Microphone input level"
+        ></meter
+        ><button id="test-microphone" class="text-button">Test mic</button>
+      </div>
+      <div class="device-settings-grid">
+        <label
+          >Video quality<select id="video-quality">
+            <option value="360">360p · Save bandwidth</option>
+            <option value="480">480p · Standard</option>
+            <option value="720">720p · HD</option>
+            <option value="1080">1080p · Full HD</option>
+          </select></label
+        ><label
+          >Video framing<select id="video-framing">
+            <option value="cover">Fill the tile</option>
+            <option value="contain">Fit the whole video</option>
+          </select></label
+        >
+      </div>
+      <label class="setting-checkbox"
+        ><input id="mirror-video" type="checkbox" checked />Mirror my camera
+        preview</label
+      ><label class="setting-checkbox"
+        ><input id="noise-suppression" type="checkbox" checked />Reduce
+        background microphone noise</label
+      >
+      <p class="settings-help">
+        If a virtual camera shows a blank image, choose your physical webcam
+        above. Quality and noise changes apply the next time that device starts.
+      </p>
+      <footer class="settings-actions">
+        <button id="stop-preview" class="dash-button secondary">
+          Stop preview</button
+        ><button id="test-camera" class="dash-button primary">
+          <svg aria-hidden="true"><use href="#i-camera" /></svg>Test camera
+        </button>
+      </footer>
+    </dialog>
+
+    <dialog id="schedule-dialog" aria-labelledby="schedule-title">
+      <div class="schedule-modal-header">
+        <div>
+          <span class="eyebrow">MAKE TIME FOR YOUR CIRCLE</span>
+          <h2 id="schedule-title">Schedule a call</h2>
+        </div>
+        <button
+          id="schedule-close"
+          class="icon-button"
+          aria-label="Close scheduling dialog"
+        >
+          <svg aria-hidden="true"><use href="#i-close" /></svg>
+        </button>
+      </div>
+      <form id="schedule-form">
+        <label
+          >Call title<input
+            id="schedule-name"
+            name="title"
+            maxlength="120"
+            placeholder="e.g. Project catch-up"
+            required
+        /></label>
+        <label
+          >A little context <span class="muted">(optional)</span
+          ><textarea
+            name="description"
+            maxlength="1000"
+            rows="3"
+            placeholder="What’s on the agenda?"
+          ></textarea>
+        </label>
+        <div class="schedule-fields">
+          <label
+            >Date &amp; time<input
+              id="schedule-start"
+              type="datetime-local"
+              name="start"
+              required /></label
+          ><label
+            >Duration<select name="duration">
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="45">45 minutes</option>
+              <option value="60" selected>1 hour</option>
+              <option value="90">1½ hours</option>
+              <option value="120">2 hours</option>
+              <option value="180">3 hours</option>
+            </select></label
+          >
+        </div>
+        <p id="schedule-timezone" class="timezone-note"></p>
+        <p id="schedule-error" class="form-error" role="alert" hidden></p>
+        <div class="schedule-modal-actions">
+          <button
+            id="schedule-cancel"
+            class="dash-button secondary"
+            type="button"
+          >
+            Cancel</button
+          ><button
+            id="schedule-submit"
+            class="dash-button primary"
+            type="submit"
+          >
+            Create call &amp; link
+          </button>
+        </div>
+      </form>
+      <section id="schedule-result" hidden>
+        <span class="success-mark" aria-hidden="true">✓</span>
+        <h3>Your circle has a date.</h3>
+        <p class="muted">
+          Share this link with your people. They’ll sign in before joining.
+        </p>
+        <label for="created-call-link">Your call link</label>
+        <div class="created-link-row">
+          <input id="created-call-link" readonly /><button
+            id="created-call-copy"
+            class="dash-button gold"
+          >
+            Copy link
+          </button>
+        </div>
+        <p id="created-call-feedback" role="status"></p>
+        <a id="created-call-open" class="dash-button primary" href="/"
+          >Open call room ↗</a
+        >
+      </section>
+    </dialog>
+    <p id="session-status" role="status">Finding your space...</p>
+    <p id="error" role="alert" hidden></p>
+    <script src="/dashboard.js" defer></script>
+    <script src="/app.js" defer></script>
+    <script src="/call-ui.js" defer></script>
+  </body>
+</html>

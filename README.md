@@ -1,0 +1,275 @@
+# Circall
+
+A team call for your circle, with a maroon and golden yellow theme inspired by the supplied MSU-IIT reference. A browser-based gathering space with Google/GitHub OAuth, a personal dashboard, call scheduling, persistent attendance history, group video calling, and live chat. Built for the OAuth 2.0 & WebRTC laboratory using **BSL v1.3.4** and the [course starter](https://github.com/msuiit-ph/BSL_OAuth_and_WebRTC). The starter's MIT license is retained in `LICENSE`.
+
+**Status:** implemented and locally checked on Windows with BSL v1.3.4. Google sign-in and the physical webcam preview have been verified locally. GitHub OAuth credentials, Codespaces deployment, full-group verification, and submission evidence are still pending. This README is a report draft until your group fills those items in.
+
+## Group members
+
+Replace these rows with actual members and contributions. Use at most 5 members, or up to 6 for an existing project team. Every member must make their own meaningful commits or pull requests.
+
+| Member  | GitHub username | Actual contributions / PRs |
+| ------- | --------------- | -------------------------- |
+| To fill | To fill         | To fill                    |
+
+## Interface
+
+The split-screen login uses a custom Circall wordmark, an overlapping-circle logo, CSS illustrations, maroon surfaces, golden yellow accents, serif headings, and Google/GitHub sign-in buttons. The call screen provides a responsive grid for up to eight participants, profile/initial fallbacks, audio activity borders, remote media indicators, a call-control dock, and a mobile chat drawer. Chat uses escaped text, timestamps, sender avatars, and separate incoming/outgoing bubbles.
+
+Actual login screen served by the local BSL HTTPS server:
+
+![Circall login screen](docs/login-screen.png)
+
+Call design preview from automated testing with **simulated authentication/signaling and synthetic camera feeds**. This is not evidence of Google/GitHub authentication or a full-group call:
+
+![Call design preview with synthetic media](docs/call-design-preview.png)
+
+## Files and architecture
+
+```text
+app.bzg                     BSL HTTP(S), OAuth, sessions, WebSocket relay
+meetings.bzg                SQLite schedules, saved invitations, attendance APIs
+circall.db                  Private schedules/history (created on startup; ignored)
+config.example.bzg          Safe configuration template
+config.bzg                  Your local secrets (ignored)
+package.json                BSL package manifest; not a Node server
+public/index.html           Accessible login and call markup
+public/styles.css           Responsive visual design
+public/app.js               Session checks, WebRTC peers, chat, controls
+public/call-ui.js           Device settings, navigation drawer, call panels
+public/call.css             Video gallery, control dock, drawers and settings
+public/dashboard.js         Dashboard, scheduling, links, invitation return flow
+public/dashboard.css        Dashboard and scheduling dialog styling
+.devcontainer/              Codespaces container and port forwarding
+scripts/setup-codespaces.sh Runtime/package installation and initial config
+scripts/check-secrets.ps1   Sensitive path check for index and Git history
+scripts/browser-check.cjs   Local browser integration checks
+scripts/dashboard-check.cjs Isolated BSL/SQLite and dashboard integration checks
+docs/DEMO-CHECKLIST.md       Recording and submission checklist
+```
+
+OAuth uses the starter's server-side authorization-code flow: state validation, code exchange, profile lookup, and an HttpOnly, Secure, SameSite=Lax session cookie. `/api/me` checks the session, and `/signal` accepts authenticated WebSocket connections from the configured origin. BSL relays offers, answers, ICE candidates, media state, and chat. Each browser creates a direct WebRTC connection to every other participant. Video/audio are not routed through BSL; TURN can relay media when required by the network. Chat is relayed by the server and retained only in the current page until sign-out/reload.
+
+Calls use separate rooms, with at most eight signaling clients per room and 64 across the server. The legacy shared room remains at `/?room=lobby`. There is no recording feature or persistent chat history. Joining without camera/microphone is supported by turning both off before joining. Camera and microphone are requested separately: if only one device works, Circall joins with that device, switches the unavailable control off, and explains the failure. If neither works, it shows device-specific instructions; you can explicitly switch both off to join without devices. Camera off stops/releases the camera track, while microphone mute disables its audio track. Leave stops all device tracks and releases the devices.
+
+## Camera preview and call controls
+
+The call window uses a dark video gallery, maroon/gold accents, and a bottom control dock. **Camera ready** / **Mic ready** before joining describes your selection for the call; it does not mean those devices are already open. Use **Preview camera** to open a real local preview, or **Settings > Test camera**. Previewing does not join a room or send your video to other people. Joining reuses the preview track. **Stop preview** releases the devices when you are outside a call.
+
+**Settings** lists named camera and microphone inputs, a microphone test/level meter, video quality, mirror preview, video framing, and noise suppression. Choose your physical **HD Webcam** instead of an unavailable virtual/NDI camera. The device controller prefers labeled physical devices and tries another physical input after missing/busy/unsupported-device failures; it does not bypass denied permissions. Live camera/microphone selection replaces the outgoing track for existing peers. Quality and noise preferences apply the next time the corresponding device starts; framing/mirroring update immediately. Choices stay in the local browser, not on the server. [Browser media-device reference](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/enumerateDevices).
+
+The dock provides microphone/camera, **Present**, raise/lower hand, **Settings**, **People**, **Chat**, fullscreen, Join, and Leave. Screen sharing uses the browser's chooser after you join. It temporarily replaces your outgoing video with the selected screen/tab/window, without system audio; stopping sharing restores the camera if it is enabled. It does not record the call. People and chat panels can be opened/closed on desktop or mobile. `Ctrl+Shift+M` toggles the microphone and `Ctrl+Shift+V` toggles the camera while in the call view. Escape closes dialogs/panels.
+
+The header's logo or three-bar menu opens a collapsible side navigation drawer on every authenticated page. Dashboard, upcoming calls, schedules, and history are in that drawer; there is no separate Dashboard button in the call header. Native dialogs provide keyboard focus management and Escape dismissal.
+
+Settings preview below uses a synthetic test camera, not a photo from the user's webcam:
+
+![Circall call settings design preview](docs/settings-design-preview.png)
+
+On 2026-12-27, the local **HD Webcam** was checked through Circall's actual preview button: live 1280×720 video appeared, the call remained unjoined, and stopping preview released the track. No webcam images were saved. This verifies the device/application path in the test browser; each user's normal browser still requires its own media permission.
+
+## Dashboard, scheduling, and call links
+
+After signing in, `/` opens your dashboard. **Start a call** creates an instant room. **Schedule a call** asks for a title, optional agenda, local date/time, and duration; it saves the call and generates a link such as `https://YOUR-SERVER/?room=24-character-room-id`. Copy the link from the scheduling confirmation, dashboard row, or call screen. Keep using the same shared HTTPS server for everyone in the group; localhost links only work on your own computer.
+
+- **Overview** shows the next call, upcoming count, your scheduled count, and recent attendance count.
+- **Upcoming calls** includes your scheduled calls and invitations you saved, until their planned end time.
+- **Scheduled calls** lists calls you organized, including past and cancelled schedules. Only the organizer can cancel. Cancellation is rejected while anyone is connected.
+- **Call history** records each actual join/leave visit, including rejoining the same room. Opening a link alone is not attendance.
+- A guest opens a link, signs in, returns to that room, and can choose **Save call** to keep it on their dashboard. Joining also saves the room automatically.
+
+Dashboard design preview from the isolated test server, using synthetic accounts and schedules:
+
+![Circall dashboard design preview](docs/dashboard-design-preview.png)
+
+Anyone signed in who possesses an active room link can join it. Links are not restricted to an email invite list; no invitation emails or calendar reminders are sent. Scheduling times are advisory: participants may enter early or rejoin after the planned end. Cancelling disables future admission. Each room's signaling and chat are checked on the server and cannot target another room.
+
+The form uses the browser's displayed IANA time zone (for example, Asia/Manila); times are sent as UTC Unix seconds and displayed in each viewer's local zone. The server rejects past dates, invalid durations, and dates more than three years ahead. Duration describes the planned schedule and does not terminate an active call.
+
+`circall.db` stores schedules, saved room references, and account-specific visits using the BSL `sqlite` dependency. Records survive server restarts, but OAuth sessions still expire after an hour and disappear on restart. Accounts are identified by Google `sub` or GitHub ID; signing in through different providers creates separate histories. History is private to the account; a dashboard returns up to 200 owned/saved calls and the latest 100 attendance visits. It does not expose a full attendee list to organizers. A 20-second heartbeat bounds the last known attendance time if the server is interrupted; recovered visits are marked **Interrupted**.
+
+The database must remain writable and private. Keep it out of Git, back it up when needed, and preserve the Codespaces disk or attach persistent storage in deployment. Deleting the Codespace/database removes saved schedules and history. There is no background reminder service or third-party calendar integration.
+
+If joining fails, read the error banner: blocked access requires allowing camera/microphone in the browser's site controls and in Windows Settings > Privacy & security; a device that cannot start may be in use by another app or may be a virtual input selected in the browser. Check the selected webcam and microphone (for example, a physical microphone rather than an unavailable virtual input), close competing apps, and retry. A session/configuration error is reported separately from device access. Browser permission changes require your action; Circall does not override them. [Media capture error reference](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia#exceptions).
+
+## Codespaces setup (group demo)
+
+1. Create your group's GitHub repository and upload these source files. Do not upload `config.bzg`, `cert/`, `circall.db`, `.tools/`, or `lib/`. The group repository is [JKerbot/Circall_BSL](https://github.com/JKerbot/Circall_BSL). Its initial source tree was prepared without copying the starter's Git history. `bzg install` installs both `http` and `sqlite`.
+2. Create a Codespace from that repository. The devcontainer runs `bash scripts/setup-codespaces.sh`. It installs BSL if absent, checks for v1.3.4, creates ignored `config.bzg` only if it does not already exist, sets its Codespaces base URL, and runs `bzg install`.
+3. Verify `bonezegei --version`. The lab requires **v1.3.4**. The upstream `Latest` installer can change; the setup script stops if it installs another version. In that case obtain the matching v1.3.4 release from the [official runtime repository](https://github.com/bonezegei/Bonezegei_Scripting_Language).
+4. In the **Ports** tab, forward **8000** and set its visibility to **Public**. Leave the port's internal protocol as HTTP. Your external URL must start with HTTPS. GitHub terminates TLS before forwarding traffic to BSL. See [GitHub's forwarding guide](https://docs.github.com/en/codespaces/developing-in-a-codespace/forwarding-ports-in-your-codespace).
+5. Set up both OAuth providers as described below. Open the ignored `config.bzg` and fill credentials locally. Do not paste secrets into README, screenshots, chat, or recordings.
+6. Confirm the configuration matches your exact forwarded URL, without a trailing slash:
+
+```javascript
+var baseUrl = "https://YOUR-CODESPACE-8000.app.github.dev";
+var googleRedirectUri = baseUrl + "/google-callback";
+var githubRedirectUri = baseUrl + "/github-callback";
+var serverPort = 8000;
+var enableTls = false;
+```
+
+7. Start the application:
+
+```bash
+bonezegei --version
+bzg install
+bzg run
+```
+
+8. Sign in, start or schedule a call, and share its **room link** with every group member. Each member signs in at that link and presses Join call. Keep the Codespace running during the demo. A new Codespace name/port changes the URL: update the configuration and both provider registrations, then restart the server. Stored room IDs remain valid on the same database; copy their links again from the new server URL.
+
+Do not expose the internal plain HTTP listener directly on the internet. `enableTls = false` is intended for the HTTPS terminating proxy. Secure cookies and browser media permissions use the external HTTPS origin.
+
+## OAuth configuration
+
+### Google
+
+In [Google Cloud Console](https://console.cloud.google.com/), create/select a project. Configure the OAuth consent screen (Google Auth Platform Branding/Audience in newer console layouts), select the appropriate audience, and add all group members as test users if the application is in testing. Create a **Web application** OAuth client.
+
+- Authorized redirect URI: `https://YOUR-CODESPACE-8000.app.github.dev/google-callback`
+- If requested, authorized JavaScript origin: your base HTTPS URL without a path.
+- Put the client ID and client secret in `googleClientId` and `googleClientSecret` in ignored `config.bzg`.
+
+The server requests `openid email profile`. See [Google's web-server OAuth documentation](https://developers.google.com/identity/protocols/oauth2/web-server).
+
+### GitHub
+
+Go to GitHub Settings > Developer settings > OAuth Apps > New OAuth App.
+
+- Homepage URL: your base HTTPS URL.
+- Authorization callback URL: `https://YOUR-CODESPACE-8000.app.github.dev/github-callback`.
+- Register the app, generate its client secret, and put the values in `githubClientId` and `githubClientSecret` in ignored `config.bzg`.
+
+The server requests `read:user`. See [GitHub's OAuth application setup](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app).
+
+To verify both providers, sign in with Google, capture evidence, log out, then sign in with GitHub. Do not capture credentials or provider access tokens. Restart `bzg run` after changing configuration.
+
+## Local Windows HTTPS setup
+
+BSL v1.3.4 was found locally in `C:\Program Files\Bonezegei`. If the commands are missing from your terminal's PATH, open a new terminal or add it for the current PowerShell session:
+
+```powershell
+$env:Path = 'C:\Program Files\Bonezegei;' + $env:Path
+bonezegei --version
+bzg install
+Copy-Item config.example.bzg config.bzg # Only if config.bzg does not already exist
+```
+
+Set `baseUrl` to `https://localhost:8443`, `serverPort` to `8443`, and `enableTls` to `true` in the ignored config. Both redirect URIs are derived from `baseUrl`. Use that same port in each provider's callback registration. Generate a local certificate with OpenSSL (Git for Windows includes an OpenSSL executable):
+
+```powershell
+New-Item -ItemType Directory -Force cert
+& 'C:\Program Files\Git\usr\bin\openssl.exe' req -x509 -newkey rsa:4096 -keyout cert/key.pem -out cert/cert.pem -sha256 -days 365 -nodes -subj '/CN=localhost' -addext 'subjectAltName=DNS:localhost'
+bzg run
+```
+
+Open `https://localhost:8443` and accept the self-signed certificate for your local test server. A certificate/config with placeholder OAuth credentials was already generated locally for development; both are ignored. Localhost on another member's machine points to their own machine. Use Codespaces for the shared group call.
+
+## WebRTC network setup
+
+The default ICE configuration uses Google's STUN server. Some mobile, campus, and corporate networks require TURN. Add your own TURN service's short-lived credentials to `rtcIceServers` in `config.bzg`, then restart:
+
+```javascript
+var rtcIceServers = [
+  { urls: "stun:stun.l.google.com:19302" },
+  {
+    urls: "turn:YOUR-TURN-HOST:3478",
+    username: "TEMPORARY_USERNAME",
+    credential: "TEMPORARY_CREDENTIAL",
+  },
+];
+```
+
+`/api/ice` exposes this connection configuration only to authenticated users because browsers need the TURN credentials. Use a dedicated limited-lifetime TURN account. Do not put provider management secrets here. A successful connection on one network does not prove connectivity on every member's network.
+
+## Implementation notes and snippets
+
+The frontend is separated into HTML, CSS, and JavaScript. All lab DOM IDs are preserved, including `login`, `app`, `videos`, `local`, `identity`, `status`, media controls, session/error states, and chat elements.
+
+The responsive grid grows with the participant count. CSS switches the layout for seven/eight tiles, and a mobile breakpoint moves chat into a drawer:
+
+```javascript
+videos.dataset.count = String(participants.size + 1);
+document.getElementById("participant-count").textContent = inCall
+  ? `${participants.size + 1} / 8 in call`
+  : "Not in call";
+```
+
+Media state uses the existing authenticated signal relay, so remote camera/mic badges follow the actual toggles. Audio activity borders use a local Web Audio analyser. Chat messages are inserted with `textContent`, never interpreted as HTML:
+
+```javascript
+body.textContent = text;
+entry.className = "chat-entry" + (user === selfUser ? " own" : "");
+```
+
+Backend changes disable HTTP keep-alive because the native OAuth redirects omit response lengths (WebSockets stay persistent), and include configurable port/TLS mode, explicit routes for the stylesheet and client script, and authenticated `/api/ice`. No arbitrary static file path is served. Provider code exchange and cookie/session handling remain in BSL:
+
+```javascript
+var server = http(serverPort, 0, 64, 0, 16);
+if (enableTls && server.enableTLS(certificatePath, privateKeyPath) == -1) {
+  print("TLS setup failed; the video call server was not started.");
+} else {
+  print("Open " + baseUrl);
+  server.run();
+}
+```
+
+## Verification and actual terminal evidence
+
+Observed locally on 2026-12-26:
+
+```text
+> bonezegei --version
+Bonezegei Script Interpreter v1.3.4
+Author: Jofel A. Batutay (Bonezegei)
+Build Version: v1.3.4a (New Repo)
+Platform: Windows
+
+> bzg install
+Reading dependencies from package.json...
+ Installed  'http' for arch=x86
+```
+
+The app was launched through `bzg run` with local TLS on port 8443; HTTPS page/API responses and browser peer connections were checked. **Pending for the final report:** capture your group's own `bzg run` startup output, deployed URL, successful Google login, successful GitHub login, and all-member call. Do not label the synthetic call preview as submission evidence.
+
+Optional developer browser check (Node is only used by the test harness):
+
+```powershell
+npm install --prefix .tools --no-package-lock playwright
+node --check public/app.js
+node scripts/browser-check.cjs
+powershell -ExecutionPolicy Bypass -File scripts/check-secrets.ps1
+```
+
+The browser harness expects the local HTTPS server above on port 8443 and Chrome for Windows. It uses synthetic media and simulated authenticated profiles/signaling to check two real browser WebRTC peers, message escaping, media indicators, leave/rejoin, and desktop/mobile overflow. It also checks real BSL unauthenticated API responses and rejected cross-origin logout. It does not verify real OAuth token exchange, Codespaces forwarding, or a full-group internet call. Linux users may set `CIRCALL_CHROME_PATH` to their installed Chrome/Chromium binary. The test creates screenshots in `docs/` and `.tools/`.
+
+Run the new dashboard integration check with `node scripts/dashboard-check.cjs`. It starts its own **loopback-only** BSL fixture on port 8444 with a separate ignored database/config and synthetic OAuth sessions, then stops it. It verifies real BSL/SQLite scheduling, copyable links, time-zone conversion, per-account access, SQL/HTML input handling, sign-in returning to an invitation, saved invitations, real browser media and room-separated chat/signaling, cancellation rules, eight-client capacity, history, restart persistence, and mobile layouts. It uses local `cert/` files, Chrome, BSL, and installed `http`/`sqlite` packages. It never adds a test sign-in route to the production server. Set `CIRCALL_BSL_PATH` if your runtime is elsewhere.
+
+## Secrets and Git history
+
+`.gitignore` was written before credentials/certificates. Never commit `config.bzg`, `cert/`, `*.pem`, `*.key`, `.env`, `circall.db` or its journal files, or token-bearing screenshots/logs. The committed configuration example contains placeholders only.
+
+```bash
+git check-ignore config.bzg cert/key.pem
+git status --short
+git diff --cached
+```
+
+The PowerShell checker verifies sensitive filenames in the index and reachable history. Also use a content scanner such as [Gitleaks](https://github.com/gitleaks/gitleaks) before publishing: inspect tracked files and all history. Filename exclusions alone do not catch a secret pasted into another source file. If a secret ever entered a commit, rotate/revoke it and remove it from history; adding `.gitignore` later does not erase it. The lab penalties are 50% for exposed secrets and 25% for secrets in earlier commits.
+
+## Required final evidence and submission
+
+| Evidence                                                             | Status / location to fill                                     |
+| -------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Group member names, usernames, contributions                         | Pending                                                       |
+| Version, installation, and clean startup logs from group environment | Partially captured locally; group run pending                 |
+| Redesigned login screenshot                                          | `docs/login-screen.png`                                       |
+| Successful Google authentication screenshot                          | Pending                                                       |
+| Successful GitHub authentication screenshot                          | Pending                                                       |
+| All members simultaneously in a call with chat                       | Pending                                                       |
+| Screen recording link (anyone with link can view)                    | Pending                                                       |
+| Group GitHub repository URL                                          | [JKerbot/Circall_BSL](https://github.com/JKerbot/Circall_BSL) |
+| Private repository access for `jofelbatutay`                         | Pending if private                                            |
+
+Embed actual remaining screenshots in this README once captured. Follow [the demo checklist](docs/DEMO-CHECKLIST.md), upload the recording, verify its link while signed out, and submit **both repository and recording links on MOLE**. Group repository: [JKerbot/Circall_BSL](https://github.com/JKerbot/Circall_BSL). Instructor access (if private), the recording upload, and MOLE submission remain group tasks.

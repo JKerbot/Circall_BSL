@@ -1,0 +1,4 @@
+* text=auto
+*.bzg linguist-language=JavaScript
+*.sh text eol=lf
+*.png binary

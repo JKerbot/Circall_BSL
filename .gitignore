@@ -1,0 +1,27 @@
+# Credentials: create config.bzg locally from the example
+config.bzg
+.env
+.env.*
+!.env.example
+cert/
+*.pem
+*.key
+*.pfx
+*.p12
+# Local dependencies and tools
+bzg_packages/
+packages/
+node_modules/
+.tools/
+.test-artifacts/
+# Editor and operating system
+.DS_Store
+Thumbs.db
+.vscode/
+lib/
+
+# Private call schedules and history
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*

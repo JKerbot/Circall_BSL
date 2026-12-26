@@ -1,0 +1,16 @@
+// Copy to config.bzg. Never commit real credentials.
+var googleClientId = "YOUR_GOOGLE_CLIENT_ID";
+var googleClientSecret = "YOUR_GOOGLE_CLIENT_SECRET";
+var githubClientId = "YOUR_GITHUB_CLIENT_ID";
+var githubClientSecret = "YOUR_GITHUB_CLIENT_SECRET";
+// Codespaces: use the PUBLIC forwarded port 8000 HTTPS URL, without a trailing slash.
+var baseUrl = "https://YOUR-CODESPACE-8000.app.github.dev";
+var googleRedirectUri = baseUrl + "/google-callback";
+var githubRedirectUri = baseUrl + "/github-callback";
+var serverPort = 8000;
+var enableTls = false;
+// Local HTTPS: baseUrl=https://localhost:8443, serverPort=8443, enableTls=true.
+var certificatePath = "cert/cert.pem";
+var privateKeyPath = "cert/key.pem";
+// Add your provider's short-lived TURN credentials for restrictive networks.
+var rtcIceServers = [{urls: "stun:stun.l.google.com:19302"}];

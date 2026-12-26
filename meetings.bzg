@@ -1,0 +1,172 @@
+// Account-scoped schedules and attendance. The native SQLite API accepts SQL
+// strings, so every string literal goes through sqlText; numeric input is checked.
+// Keep helper calls in separate assignments before concatenating SQL: BSL 1.3.4
+// can reuse expression temporaries across nested function calls.
+include("lib/sqlite.bzg");
+var db = sqlite("circall.db");
+var storageReady = db.type == "object";
+if (storageReady) {
+    storageReady = db.exec("CREATE TABLE IF NOT EXISTS meetings (room TEXT PRIMARY KEY, owner TEXT NOT NULL, title TEXT NOT NULL, description TEXT NOT NULL, starts_at INTEGER NOT NULL, duration INTEGER NOT NULL, timezone TEXT NOT NULL, organizer TEXT NOT NULL, cancelled INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL);") == 1;
+    storageReady = storageReady && db.exec("CREATE TABLE IF NOT EXISTS saved_meetings (room TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY(room,user_id));") == 1;
+    storageReady = storageReady && db.exec("CREATE TABLE IF NOT EXISTS visits (id TEXT PRIMARY KEY, room TEXT NOT NULL, user_id TEXT NOT NULL, joined_at INTEGER NOT NULL, last_seen INTEGER NOT NULL, left_at INTEGER, reason TEXT NOT NULL DEFAULT '');") == 1;
+    storageReady = storageReady && db.exec("CREATE INDEX IF NOT EXISTS visits_user ON visits(user_id,joined_at);") == 1;
+    storageReady = storageReady && db.exec("INSERT OR IGNORE INTO meetings VALUES ('lobby','system','Open circle','The shared group room',0,60,'UTC','Circall',0,CAST(strftime('%s','now') AS INTEGER));") == 1;
+    // An interrupted process cannot know the exact departure time. Use the last
+    // heartbeat instead of counting offline time as time spent in a call.
+    storageReady = storageReady && db.exec("UPDATE visits SET left_at=last_seen, reason='interrupted' WHERE left_at IS NULL;") == 1;
+}
+
+function sqlText(value) {
+    var escaped = "'";
+    for (var pos = 0; pos < value.size; pos = pos + 1) {
+        var ch = substr(value, pos, 1);
+        if (ch == "'") { escaped = escaped + "''"; }
+        else { escaped = escaped + ch; }
+    }
+    return escaped + "'";
+}
+
+function allowedChars(value, alphabet) {
+    for (var pos = 0; pos < value.size; pos = pos + 1) {
+        var found = false;
+        for (var j = 0; j < alphabet.size; j = j + 1) {
+            if (substr(value, pos, 1) == substr(alphabet, j, 1)) { found = true; }
+        }
+        if (!found) { return false; }
+    }
+    return true;
+}
+
+function validRoom(room) {
+    if (room.type != "string") { return false; }
+    if (room == "lobby") { return true; }
+    return room.size == 24 && allowedChars(room, "0123456789abcdef");
+}
+
+function currentTime() {
+    var clock = db.query("SELECT CAST(strftime('%s','now') AS INTEGER) AS now;");
+    return clock[0].now;
+}
+
+function accountKey(profile) {
+    var sub = profileField(profile, "sub");
+    if (sub.type == "string" && sub != "") { return "google:" + sub; }
+    var loginName = profileField(profile, "login");
+    var userId = profileField(profile, "id");
+    if (loginName.type == "string" && loginName != "") {
+        if (userId.type == "number") { return "github:" + userId; }
+        return "github-login:" + loginName;
+    }
+    return null;
+}
+
+function displayName(profile) {
+    var name = profileField(profile, "name");
+    if (name.type != "string" || name == "") { name = profileField(profile, "login"); }
+    if (name.type != "string" || name == "") { name = "Participant"; }
+    return name;
+}
+
+function jsonResponse(value, statusCode) {
+    server.sendResponse(stringifyJSON(value), "application/json", statusCode);
+}
+
+function apiError(message, statusCode) {
+    jsonResponse({error: message}, statusCode);
+}
+
+function meetingColumns(quotedKey) {
+    return "m.room,m.title,m.description,m.starts_at,m.duration,m.timezone,m.organizer,m.cancelled,m.created_at,(m.owner=" + quotedKey + ") AS is_owner";
+}
+
+function loadMeeting(room) {
+    if (!validRoom(room)) { return null; }
+    var quotedRoom = sqlText(room);
+    var rows = db.query("SELECT * FROM meetings WHERE room=" + quotedRoom + ";");
+    if (rows.type != "array" || rows.size == 0) { return null; }
+    return rows[0];
+}
+
+function roomCount(room) {
+    var count = 0;
+    for (var i = 0; i < maxConnections; i = i + 1) {
+        if (participantSessions[i] != null && participantRooms[i] == room) { count = count + 1; }
+    }
+    return count;
+}
+
+function meetingApi(path, isPost) {
+    if (!storageReady) { apiError("Call storage is unavailable. Check the server database.", 503); return; }
+    var rawProfile = server.oauthSessionGet();
+    if (rawProfile == null) { apiError("Sign in required.", 401); return; }
+    var profile = parseJSON(rawProfile);
+    var key = accountKey(profile);
+    if (key == null) { apiError("The provider profile has no account identifier.", 401); return; }
+    if (isPost && server.getHeader("Origin") != baseUrl) { apiError("Invalid request origin.", 403); return; }
+    var now = currentTime();
+    var keySql = sqlText(key);
+    var columns = meetingColumns(keySql);
+    if (!isPost && path == "/api/dashboard") {
+        var meetingSql = "SELECT " + columns + " FROM meetings m WHERE m.owner=" + keySql + " OR EXISTS (SELECT 1 FROM saved_meetings s WHERE s.room=m.room AND s.user_id=" + keySql + ") ORDER BY m.starts_at DESC,m.created_at DESC LIMIT 200;";
+        var meetingRows = db.query(meetingSql);
+        if (meetingRows.type != "array") { apiError("Could not load your scheduled calls.", 503); return; }
+        var meetingsJson = stringifyJSON(meetingRows);
+        var historyRows = db.query("SELECT v.id,v.room,m.title,v.joined_at,v.left_at,v.last_seen,v.reason FROM visits v JOIN meetings m ON m.room=v.room WHERE v.user_id=" + keySql + " ORDER BY v.joined_at DESC,v.rowid DESC LIMIT 100;");
+        if (historyRows.type != "array") { apiError("Could not load your call history.", 503); return; }
+        var historyJson = stringifyJSON(historyRows);
+        server.sendResponse("{\"meetings\":" + meetingsJson + ",\"history\":" + historyJson + ",\"now\":" + now + "}", "application/json", 200);
+        return;
+    }
+    if (isPost && path == "/api/meetings") {
+        var title = server.getPost("title");
+        var description = server.getPost("description");
+        var start = server.getPost("starts_at");
+        var minutes = server.getPost("duration");
+        var zone = server.getPost("timezone");
+        var instant = server.getPost("instant") == "1";
+        if (title.type != "string" || title.size < 1 || title.size > 120) { apiError("Use a title between 1 and 120 UTF-8 bytes.", 400); return; }
+        if (description == null) { description = ""; }
+        if (description.size > 1000) { apiError("Description is too long.", 400); return; }
+        if (zone.type != "string" || zone.size < 1 || zone.size > 80) { apiError("Choose a valid time zone.", 400); return; }
+        if (minutes.type != "string" || minutes.size > 3 || minutes.size < 1 || !allowedChars(minutes,"0123456789")) { apiError("Invalid duration.", 400); return; }
+        var duration = int(minutes);
+        if (duration < 5 || duration > 480) { apiError("Duration must be between 5 and 480 minutes.", 400); return; }
+        var startsAt = 0;
+        if (!instant) {
+            if (start.type != "string" || start.size < 1 || start.size > 12 || !allowedChars(start,"0123456789")) { apiError("Choose a future date and time.", 400); return; }
+            startsAt = int(start);
+            if (startsAt <= now || startsAt > now + 94608000) { apiError("Choose a future date within the next three years.", 400); return; }
+        }
+        var token = server.generateSessionToken();
+        if (token.type != "string") { apiError("Could not create a call link.", 503); return; }
+        var room = substr(token, 0, 24);
+        var roomSql = sqlText(room);
+        var titleSql = sqlText(title);
+        var descriptionSql = sqlText(description);
+        var zoneSql = sqlText(zone);
+        var organizer = displayName(profile);
+        var organizerSql = sqlText(organizer);
+        var result = db.exec("INSERT INTO meetings (room,owner,title,description,starts_at,duration,timezone,organizer,created_at) VALUES (" + roomSql + "," + keySql + "," + titleSql + "," + descriptionSql + "," + startsAt + "," + duration + "," + zoneSql + "," + organizerSql + "," + now + ");");
+        if (result != 1) { apiError("Could not save the call. Please try again.", 503); return; }
+        jsonResponse({room: room, url: baseUrl + "/?room=" + room}, 201);
+        return;
+    }
+    var requestedRoom = server.getQuery("room");
+    if (isPost) { requestedRoom = server.getPost("room"); }
+    var meeting = loadMeeting(requestedRoom);
+    if (meeting.type != "object") { apiError("This call link was not found.", 404); return; }
+    var requestedSql = sqlText(requestedRoom);
+    if (!isPost && path == "/api/meeting") {
+        var details = db.query("SELECT " + columns + " FROM meetings m WHERE m.room=" + requestedSql + ";");
+        jsonResponse(details[0], 200);
+    } else if (isPost && path == "/api/meetings/save") {
+        if (meeting.cancelled == 1) { apiError("This call was cancelled.", 410); return; }
+        if (db.exec("INSERT OR IGNORE INTO saved_meetings VALUES (" + requestedSql + "," + keySql + ");") != 1) { apiError("Could not save this call.", 503); return; }
+        jsonResponse({saved: true}, 200);
+    } else if (isPost && path == "/api/meetings/cancel") {
+        if (meeting.owner != key) { apiError("Only the organizer can cancel this call.", 403); return; }
+        if (roomCount(requestedRoom) > 0) { apiError("People are in this call. Wait until it is empty before cancelling.", 409); return; }
+        if (db.exec("UPDATE meetings SET cancelled=1 WHERE room=" + requestedSql + ";") != 1) { apiError("Could not cancel this call.", 503); return; }
+        jsonResponse({cancelled: true}, 200);
+    } else { apiError("Not found.", 404); }
+}
