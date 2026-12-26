@@ -6,8 +6,6 @@ A team call for your circle, with a maroon and golden yellow theme inspired by t
 
 ## Group members
 
-Replace these rows with actual members and contributions. Use at most 5 members, or up to 6 for an existing project team. Every member must make their own meaningful commits or pull requests.
-
 | Member  | GitHub username | Actual contributions / PRs |
 | ------- | --------------- | -------------------------- |
 | To fill | To fill         | To fill                    |
