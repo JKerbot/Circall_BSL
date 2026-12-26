@@ -124,6 +124,15 @@ server.get = function (path, request) {
     } else if (path == "/github-callback") {
         finishLogin("https://github.com/login/oauth/access_token", githubClientId,
             githubClientSecret, githubRedirectUri, "https://api.github.com/user");
+    } else if (path == "/api/csrf") {
+        var profile = server.oauthSessionGet();
+        if (profile == null) {
+            apiError("Sign in required.", 401);
+        } else {
+            var token = sessionCsrf();
+            if (token.type != "string") { apiError("Could not verify your session.", 503); }
+            else { jsonResponse({token: token}, 200); }
+        }
     } else if (path == "/api/ice") {
         if (server.oauthSessionGet() == null) {
             server.sendResponse("Sign in required.", "text/plain", 401);
@@ -148,8 +157,8 @@ server.post = function (path, request) {
     if (path == "/api/meetings" || path == "/api/meetings/save" || path == "/api/meetings/cancel") {
         meetingApi(path, true);
     } else if (path == "/logout") {
-        if (server.getHeader("Origin") != baseUrl) {
-            server.sendResponse("Invalid request origin.", "text/plain", 403);
+        if (!allowedWrite()) {
+            server.sendResponse("Request verification failed. Refresh the page and try again.", "text/plain", 403);
         } else {
             var sessionId = server.getCookie("bsl_session");
             if (sessionId != null) {
@@ -161,6 +170,10 @@ server.post = function (path, request) {
                 }
             }
             server.oauthSessionClear();
+            if (sessionId.type == "string") {
+                var quotedSession = sqlText(sessionId);
+                db.exec("DELETE FROM session_csrf WHERE session_id=" + quotedSession + ";");
+            }
             server.addHeader("Set-Cookie: bsl_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax");
             server.sendResponse("Signed out.", "text/plain", 200);
         }
@@ -174,13 +187,21 @@ server.post = function (path, request) {
 server.onConnect = function (clientId, path) {
     var profileJson = server.oauthSessionGet();
     var room = server.getQuery("room");
+    var csrfToken = server.getQuery("csrf");
     var signalPath = path == "/signal";
     // Native library versions may pass the full upgrade URL to onConnect.
     if (substr(path, 0, 13) == "/signal?room=") {
         room = substr(path, 13, path.size - 13);
+        for (var pos = 0; pos < room.size; pos = pos + 1) {
+            if (substr(room, pos, 6) == "&csrf=") {
+                csrfToken = substr(room, pos + 6, room.size - pos - 6);
+                room = substr(room, 0, pos);
+                break;
+            }
+        }
         signalPath = true;
     }
-    if (!signalPath || server.getHeader("Origin") != baseUrl || profileJson == null) {
+    if (!signalPath || !allowedRequestOrigin() || profileJson == null || !validSessionCsrf(csrfToken)) {
         server.send(clientId, stringifyJSON({kind: "error", message: "Sign in again and open the call from the configured site URL."}));
         server.close(clientId);
     } else {

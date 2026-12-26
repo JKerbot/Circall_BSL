@@ -25,6 +25,12 @@ const assert = require("assert/strict");
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
     if (name) {
+      await page.route("**/api/csrf", (route) =>
+        route.fulfill({ json: { token: "a".repeat(64) } }),
+      );
+      await page.route("**/logout", (route) =>
+        route.fulfill({ status: 200, body: "Signed out." }),
+      );
       await page.route("**/api/me", (route) =>
         route.fulfill({ json: { name, login: name.toLowerCase() } }),
       );

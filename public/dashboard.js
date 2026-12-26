@@ -12,6 +12,8 @@
   let state = { meetings: [], history: [], now: Date.now() / 1000 };
   let roomReady = false;
   let authGeneration = 0;
+  let csrfToken = "";
+  let csrfLoading = null;
   let serverOffset = 0;
   const dialog = $("schedule-dialog");
 
@@ -46,6 +48,7 @@
     if (body) {
       options.method = "POST";
       options.body = new URLSearchParams(body);
+      options.headers = { "X-CSRF-Token": await csrf() };
     }
     const response = await fetch(path, options);
     let data;
@@ -63,6 +66,38 @@
           : data.error || "Could not complete that request.",
       );
     return data;
+  }
+  async function csrf() {
+    if (csrfToken) return csrfToken;
+    if (csrfLoading) return csrfLoading;
+    const generation = authGeneration;
+    const pending = (async () => {
+      const response = await fetch("/api/csrf", {
+        cache: "no-store",
+        credentials: "same-origin",
+      });
+      if (!response.ok)
+        throw new Error(
+          response.status === 401
+            ? "Your session expired. Refresh and sign in again."
+            : "Could not verify your session. Refresh and try again.",
+        );
+      const data = await response.json();
+      if (
+        generation !== authGeneration ||
+        typeof data.token !== "string" ||
+        !/^[a-f0-9]{64}$/.test(data.token)
+      )
+        throw new Error("Your session changed. Refresh and sign in again.");
+      csrfToken = data.token;
+      return csrfToken;
+    })();
+    csrfLoading = pending;
+    try {
+      return await pending;
+    } finally {
+      if (csrfLoading === pending) csrfLoading = null;
+    }
   }
   async function copyLink(room) {
     try {
@@ -440,6 +475,7 @@
   $("schedule-timezone").textContent =
     `Enter the time in ${zone}. Your call is stored in UTC.`;
   window.Circall = {
+    csrf,
     room: () => requestedRoom || "lobby",
     roomUrl: () => roomUrl(requestedRoom || "lobby"),
     canJoin: () => roomReady,
@@ -447,6 +483,8 @@
       userKey = null;
       roomReady = false;
       authGeneration++;
+      csrfToken = "";
+      csrfLoading = null;
       document.body.classList.remove("call-mode", "in-call");
       document
         .querySelectorAll("dialog[open]")
@@ -464,6 +502,8 @@
         : `github:${user.id || user.login}`;
       if (key === userKey) return;
       userKey = key;
+      csrfToken = "";
+      csrfLoading = null;
       const generation = ++authGeneration;
       if (!requestedRoom) {
         try {

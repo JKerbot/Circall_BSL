@@ -97,9 +97,11 @@ async function stop() {
   await closed;
 }
 async function post(context, route, form) {
+  const csrfResponse = await context.request.get(base + "/api/csrf");
+  const csrfData = await csrfResponse.json();
   return context.request.post(base + route, {
     form,
-    headers: { Origin: base },
+    headers: { Origin: base, "X-CSRF-Token": csrfData.token || "" },
   });
 }
 async function account(name) {
@@ -217,6 +219,17 @@ const errors = [];
     duration: "60",
     timezone: "Asia/Manila",
   };
+  const csrfResponse = await alice.context.request.get(base + "/api/csrf");
+  const { token: aliceCsrf } = await csrfResponse.json();
+  assert.equal(
+    (
+      await alice.context.request.post(base + "/api/meetings", {
+        form,
+        headers: { Origin: "http://localhost:8444", "X-CSRF-Token": aliceCsrf },
+      })
+    ).status(),
+    403,
+  );
   assert.equal(
     (
       await post(alice.context, "/api/meetings", { ...form, starts_at: "1" })
@@ -442,9 +455,13 @@ const errors = [];
   const admitted = await capacity.page.evaluate(async () => {
     window.capacitySockets = [];
     const room = new URLSearchParams(location.search).get("room");
+    const csrf = await Circall.csrf();
+    window.capacityCsrf = csrf;
     for (let i = 0; i < 8; i++) {
       await new Promise((resolve, reject) => {
-        const ws = new WebSocket(`wss://${location.host}/signal?room=${room}`);
+        const ws = new WebSocket(
+          `wss://${location.host}/signal?room=${room}&csrf=${window.capacityCsrf}`,
+        );
         const timer = setTimeout(
           () => reject(new Error("Admission timeout")),
           5000,
@@ -467,10 +484,12 @@ const errors = [];
   });
   assert.equal(admitted, 8);
   const rejected = await capacity.page.evaluate(
-    () =>
+    async () =>
       new Promise((resolve, reject) => {
         const room = new URLSearchParams(location.search).get("room");
-        const ws = new WebSocket(`wss://${location.host}/signal?room=${room}`);
+        const ws = new WebSocket(
+          `wss://${location.host}/signal?room=${room}&csrf=${window.capacityCsrf}`,
+        );
         const timer = setTimeout(
           () => reject(new Error("Capacity rejection timeout")),
           5000,
@@ -489,6 +508,26 @@ const errors = [];
   await capacity.page.evaluate(() => {
     for (const ws of window.capacitySockets.slice(1)) ws.close();
   });
+  const logoutAccount = await account("Logout");
+  await logoutAccount.page.goto(base);
+  await logoutAccount.page
+    .locator("#dashboard-view")
+    .waitFor({ state: "visible" });
+  await logoutAccount.page.locator("#logout").click();
+  await logoutAccount.page.locator("#login").waitFor({ state: "visible" });
+  assert.equal(
+    (await logoutAccount.context.request.get(base + "/api/me")).status(),
+    401,
+  );
+  assert.equal(
+    (await logoutAccount.context.request.get(base + "/api/csrf")).status(),
+    401,
+  );
+  assert(
+    !(await logoutAccount.context.cookies()).some(
+      (cookie) => cookie.name === "bsl_session",
+    ),
+  );
   // Saved schedules/history survive a process restart; sessions intentionally do not.
   await stop();
   await start(anonymous.request);
@@ -514,6 +553,22 @@ const errors = [];
     ),
   );
   assert.equal(errors.length, 0, errors.join("\n"));
+  if (process.env.CIRCALL_CHECK_UI === "1") {
+    await new Promise((resolve, reject) => {
+      const runner = spawn(process.execPath, ["scripts/browser-check.cjs"], {
+        cwd: root,
+        windowsHide: true,
+        stdio: "inherit",
+        env: { ...process.env, CIRCALL_TEST_BASE_URL: base },
+      });
+      runner.once("error", reject);
+      runner.once("exit", (code) =>
+        code === 0
+          ? resolve()
+          : reject(new Error(`Browser regression check exited with ${code}`)),
+      );
+    });
+  }
   console.log(
     "PASS: real BSL/SQLite scheduling, copied links, UTC/timezone round trip, account privacy, validation/CSRF, saved invitations, real room-scoped video/chat/signaling, attendance history, cancellation permissions, mobile dashboard/dialog and restart persistence. Authentication and media are synthetic in an isolated loopback fixture.",
   );

@@ -45,10 +45,11 @@ scripts/setup-codespaces.sh Runtime/package installation and initial config
 scripts/check-secrets.ps1   Sensitive path check for index and Git history
 scripts/browser-check.cjs   Local browser integration checks
 scripts/dashboard-check.cjs Isolated BSL/SQLite and dashboard integration checks
+scripts/security-check.cjs  Codespaces proxy/CSRF/logout regression checks
 docs/DEMO-CHECKLIST.md       Recording and submission checklist
 ```
 
-OAuth uses the starter's server-side authorization-code flow: state validation, code exchange, profile lookup, and an HttpOnly, Secure, SameSite=Lax session cookie. `/api/me` checks the session, and `/signal` accepts authenticated WebSocket connections from the configured origin. BSL relays offers, answers, ICE candidates, media state, and chat. Each browser creates a direct WebRTC connection to every other participant. Video/audio are not routed through BSL; TURN can relay media when required by the network. Chat is relayed by the server and retained only in the current page until sign-out/reload.
+OAuth uses the starter's server-side authorization-code flow: state validation, code exchange, profile lookup, and an HttpOnly, Secure, SameSite=Lax session cookie. `/api/me` checks the session. Authenticated `/api/csrf` issues a separate session-bound token; browser mutations send it in `X-CSRF-Token`, and `/signal` verifies it during admission alongside the session cookie and origin. BSL relays offers, answers, ICE candidates, media state, and chat. Each browser creates a direct WebRTC connection to every other participant. Video/audio are not routed through BSL; TURN can relay media when required by the network. Chat is relayed by the server and retained only in the current page until sign-out/reload.
 
 Calls use separate rooms, with at most eight signaling clients per room and 64 across the server. The legacy shared room remains at `/?room=lobby`. There is no recording feature or persistent chat history. Joining without camera/microphone is supported by turning both off before joining. Camera and microphone are requested separately: if only one device works, Circall joins with that device, switches the unavailable control off, and explains the failure. If neither works, it shows device-specific instructions; you can explicitly switch both off to join without devices. Camera off stops/releases the camera track, while microphone mute disables its audio track. Leave stops all device tracks and releases the devices.
 
@@ -120,6 +121,8 @@ bzg run
 8. Sign in, start or schedule a call, and share its **room link** with every group member. Each member signs in at that link and presses Join call. Keep the Codespace running during the demo. A new Codespace name/port changes the URL: update the configuration and both provider registrations, then restart the server. Stored room IDs remain valid on the same database; copy their links again from the new server URL.
 
 Do not expose the internal plain HTTP listener directly on the internet. `enableTls = false` is intended for the HTTPS terminating proxy. Secure cookies and browser media permissions use the external HTTPS origin.
+
+Codespaces may rewrite a browser's `Origin` to `http://localhost:8000` on the internal hop. Circall recognizes that exact internal alias only with TLS disabled and an HTTPS `.app.github.dev` base URL, and still requires the session-bound CSRF token. Other origins, missing tokens, and tokens from another session are rejected. Keep `baseUrl` set to your public HTTPS address; do not change it to localhost to work around an origin error. This forwarding behavior is reported in [GitHub's community discussion](https://github.com/orgs/community/discussions/147513). If updating an existing Codespace, stop the app, run `git pull --ff-only`, restart with `bzg run`, and refresh browser tabs so the client and server use the same verification flow. Schedules/history remain in the ignored database; users sign in again after a server restart.
 
 ## OAuth configuration
 
@@ -236,7 +239,7 @@ The app was launched through `bzg run` with local TLS on port 8443; HTTPS page/A
 Optional developer browser check (Node is only used by the test harness):
 
 ```powershell
-npm install --prefix .tools --no-package-lock playwright
+npm install --prefix .tools --no-package-lock playwright ws
 node --check public/app.js
 node scripts/browser-check.cjs
 powershell -ExecutionPolicy Bypass -File scripts/check-secrets.ps1
@@ -245,6 +248,8 @@ powershell -ExecutionPolicy Bypass -File scripts/check-secrets.ps1
 The browser harness expects the local HTTPS server above on port 8443 and Chrome for Windows. It uses synthetic media and simulated authenticated profiles/signaling to check two real browser WebRTC peers, message escaping, media indicators, leave/rejoin, and desktop/mobile overflow. It also checks real BSL unauthenticated API responses and rejected cross-origin logout. It does not verify real OAuth token exchange, Codespaces forwarding, or a full-group internet call. Linux users may set `CIRCALL_CHROME_PATH` to their installed Chrome/Chromium binary. The test creates screenshots in `docs/` and `.tools/`.
 
 Run the new dashboard integration check with `node scripts/dashboard-check.cjs`. It starts its own **loopback-only** BSL fixture on port 8444 with a separate ignored database/config and synthetic OAuth sessions, then stops it. It verifies real BSL/SQLite scheduling, copyable links, time-zone conversion, per-account access, SQL/HTML input handling, sign-in returning to an invitation, saved invitations, real browser media and room-separated chat/signaling, cancellation rules, eight-client capacity, history, restart persistence, and mobile layouts. It uses local `cert/` files, Chrome, BSL, and installed `http`/`sqlite` packages. It never adds a test sign-in route to the production server. Set `CIRCALL_BSL_PATH` if your runtime is elsewhere.
+
+`node scripts/security-check.cjs` starts a separate loopback HTTP fixture on port 8445 with synthetic sessions and a disposable database. It simulates the rewritten Codespaces Origin and verifies session-bound CSRF for mutations and WebSockets, rejects missing/wrong-session tokens and unrelated origins, and checks that logout clears the cookie/session and disconnects active call sockets. No real credentials are loaded into either fixture. CSRF tokens are separate from the HttpOnly login cookie, are cleared on logout/restart, and expire with the session window; they are not OAuth client secrets.
 
 ## Secrets and Git history
 

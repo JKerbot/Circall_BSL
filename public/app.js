@@ -24,6 +24,7 @@ let selfUser = null;
 let messages = Promise.resolve();
 let generation = 0;
 let chatReady = false;
+let sessionVersion = 0;
 
 function setStatus(message) {
   status.textContent = message;
@@ -847,6 +848,8 @@ join.addEventListener("click", async () => {
         "The call configuration is invalid. Check rtcIceServers in config.bzg.",
       );
     if (myGeneration !== generation) return;
+    const callCsrf = await window.Circall.csrf();
+    if (myGeneration !== generation) return;
     stage = "devices";
     const media = await acquireCallMedia(myGeneration);
     if (!media || myGeneration !== generation) {
@@ -862,7 +865,7 @@ join.addEventListener("click", async () => {
     audioToggle.disabled = false;
     stage = "signaling";
     socket = new WebSocket(
-      `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/signal?room=${encodeURIComponent(window.Circall.room())}`,
+      `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/signal?room=${encodeURIComponent(window.Circall.room())}&csrf=${encodeURIComponent(callCsrf)}`,
     );
     socket.onopen = () => setStatus("Connected to signaling server...");
     socket.onmessage = (event) => {
@@ -916,9 +919,22 @@ document.getElementById("chat-form").addEventListener("submit", (event) => {
   }
 });
 document.getElementById("logout").addEventListener("click", async () => {
+  const button = document.getElementById("logout");
+  if (button.disabled) return;
+  button.disabled = true;
+  sessionVersion++;
   try {
-    const response = await fetch("/logout", { method: "POST" });
-    if (!response.ok) throw new Error("Logout failed");
+    const token = await window.Circall.csrf();
+    const response = await fetch("/logout", {
+      method: "POST",
+      headers: { "X-CSRF-Token": token },
+    });
+    if (!response.ok)
+      throw new Error(
+        response.status === 403
+          ? "Logout verification failed. Refresh the page and try again."
+          : "Could not log out. Check your connection and try again.",
+      );
     cleanup("You left the call.");
     app.hidden = true;
     login.hidden = false;
@@ -927,12 +943,16 @@ document.getElementById("logout").addEventListener("click", async () => {
     window.Circall.signedOut();
   } catch (error) {
     console.error("Logout failed:", error);
-    showError("Could not log out. Please try again.");
+    showError(error.message || "Could not log out. Please try again.");
+  } finally {
+    button.disabled = false;
   }
 });
 async function checkSession() {
+  const version = sessionVersion;
   try {
     const response = await fetch("/api/me", { cache: "no-store" });
+    if (version !== sessionVersion) return;
     sessionStatus.hidden = true;
     if (response.status === 401) {
       if (!app.hidden) cleanup("Session expired. Please sign in again.");
@@ -944,6 +964,7 @@ async function checkSession() {
     }
     if (!response.ok) throw new Error("Session request failed");
     const user = await response.json();
+    if (version !== sessionVersion) return;
     profileUser = {
       name: user.name || user.login || user.email || "Participant",
       picture: user.picture || user.avatar_url || "",

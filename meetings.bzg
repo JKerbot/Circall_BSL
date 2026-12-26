@@ -10,6 +10,9 @@ if (storageReady) {
     storageReady = storageReady && db.exec("CREATE TABLE IF NOT EXISTS saved_meetings (room TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY(room,user_id));") == 1;
     storageReady = storageReady && db.exec("CREATE TABLE IF NOT EXISTS visits (id TEXT PRIMARY KEY, room TEXT NOT NULL, user_id TEXT NOT NULL, joined_at INTEGER NOT NULL, last_seen INTEGER NOT NULL, left_at INTEGER, reason TEXT NOT NULL DEFAULT '');") == 1;
     storageReady = storageReady && db.exec("CREATE INDEX IF NOT EXISTS visits_user ON visits(user_id,joined_at);") == 1;
+    storageReady = storageReady && db.exec("CREATE TABLE IF NOT EXISTS session_csrf (session_id TEXT PRIMARY KEY, token TEXT NOT NULL, created_at INTEGER NOT NULL);") == 1;
+    // OAuth sessions are in memory and disappear on restart.
+    storageReady = storageReady && db.exec("DELETE FROM session_csrf;") == 1;
     storageReady = storageReady && db.exec("INSERT OR IGNORE INTO meetings VALUES ('lobby','system','Open circle','The shared group room',0,60,'UTC','Circall',0,CAST(strftime('%s','now') AS INTEGER));") == 1;
     // An interrupted process cannot know the exact departure time. Use the last
     // heartbeat instead of counting offline time as time spent in a call.
@@ -75,6 +78,56 @@ function apiError(message, statusCode) {
     jsonResponse({error: message}, statusCode);
 }
 
+// Codespaces can rewrite a same-origin request's Origin to its internal HTTP
+// address. Accept that alias only in Codespaces HTTP mode and require a second,
+// session-bound CSRF token for both writes and WebSocket admission.
+var requestOrigin = baseUrl;
+while (requestOrigin.size > 0 && substr(requestOrigin, requestOrigin.size - 1, 1) == "/") {
+    requestOrigin = substr(requestOrigin, 0, requestOrigin.size - 1);
+}
+var codespacesOrigin = "";
+if (!enableTls && substr(requestOrigin, 0, 8) == "https://" && substr(requestOrigin, requestOrigin.size - 15, 15) == ".app.github.dev") {
+    codespacesOrigin = "http://localhost:" + serverPort;
+}
+
+function allowedRequestOrigin() {
+    var origin = server.getHeader("Origin");
+    if (origin.type != "string" || origin == "") { return false; }
+    if (origin == requestOrigin) { return true; }
+    return codespacesOrigin != "" && origin == codespacesOrigin;
+}
+
+function sessionCsrf() {
+    var sessionId = server.getCookie("bsl_session");
+    if (!storageReady || sessionId.type != "string") { return null; }
+    var quotedSession = sqlText(sessionId);
+    var now = currentTime();
+    var rows = db.query("SELECT token FROM session_csrf WHERE session_id=" + quotedSession + " AND created_at>" + (now - 3600) + ";");
+    if (rows.type == "array" && rows.size > 0) { return rows[0].token; }
+    var token = server.generateSessionToken();
+    if (token.type != "string") { return null; }
+    var quotedToken = sqlText(token);
+    db.exec("DELETE FROM session_csrf WHERE created_at<=" + (now - 3600) + ";");
+    if (db.exec("INSERT OR REPLACE INTO session_csrf VALUES (" + quotedSession + "," + quotedToken + "," + now + ");") != 1) { return null; }
+    return token;
+}
+
+function validSessionCsrf(candidate) {
+    if (!storageReady || candidate.type != "string" || candidate.size != 64 || !allowedChars(candidate, "0123456789abcdef")) { return false; }
+    var sessionId = server.getCookie("bsl_session");
+    if (sessionId.type != "string") { return false; }
+    var quotedSession = sqlText(sessionId);
+    var now = currentTime();
+    var rows = db.query("SELECT token FROM session_csrf WHERE session_id=" + quotedSession + " AND created_at>" + (now - 3600) + ";");
+    return rows.type == "array" && rows.size == 1 && rows[0].token == candidate;
+}
+
+function allowedWrite() {
+    if (!allowedRequestOrigin()) { return false; }
+    var token = server.getHeader("X-CSRF-Token");
+    return validSessionCsrf(token);
+}
+
 function meetingColumns(quotedKey) {
     return "m.room,m.title,m.description,m.starts_at,m.duration,m.timezone,m.organizer,m.cancelled,m.created_at,(m.owner=" + quotedKey + ") AS is_owner";
 }
@@ -102,7 +155,7 @@ function meetingApi(path, isPost) {
     var profile = parseJSON(rawProfile);
     var key = accountKey(profile);
     if (key == null) { apiError("The provider profile has no account identifier.", 401); return; }
-    if (isPost && server.getHeader("Origin") != baseUrl) { apiError("Invalid request origin.", 403); return; }
+    if (isPost && !allowedWrite()) { apiError("Request verification failed. Refresh the page and try again.", 403); return; }
     var now = currentTime();
     var keySql = sqlText(key);
     var columns = meetingColumns(keySql);
