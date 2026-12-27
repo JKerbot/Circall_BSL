@@ -348,6 +348,7 @@
               <p class="muted" id="call-details">
                 Good conversations start with your people.
               </p>
+              <p id="call-description" class="call-description" hidden></p>
             </div>
             <div class="stage-tools">
               <span
@@ -358,6 +359,9 @@
               >
               <button id="save-call" class="text-button" hidden>
                 Save call
+              </button>
+              <button id="edit-call" class="text-button" hidden>
+                Edit details
               </button>
               <span class="pill"
                 ><span class="dot"></span
@@ -509,7 +513,8 @@
               <h2>In this conversation</h2>
               <p>A thought, a link, a little hello.</p>
             </div>
-            <span class="pill" id="message-count">0</span
+            <span class="pill" id="message-count" aria-label="Loaded messages"
+              >0</span
             ><button
               id="chat-close"
               class="icon-button"
@@ -518,6 +523,13 @@
               <svg aria-hidden="true"><use href="#i-close" /></svg>
             </button>
           </header>
+          <div class="chat-history-tools">
+            <button id="chat-earlier" type="button" hidden>
+              Load earlier messages
+            </button>
+            <button id="chat-refresh" type="button">Refresh chat</button>
+          </div>
+          <p id="chat-history-status" role="status" hidden></p>
           <div
             id="chat-log"
             role="log"
@@ -530,8 +542,8 @@
               ></span>
               <h3>Say the first hello.</h3>
               <p>
-                Join the call to share a message.<br />Conversations live in the
-                moment and<br />clear when you sign out.
+                Join the call to share a message.<br />Messages stay with this
+                call, even after everyone leaves.
               </p>
             </div>
           </div>
@@ -555,7 +567,8 @@
               </button>
             </div>
             <p class="chat-note">
-              Only people in this call can see your messages.
+              Saved to this call. Anyone signed in with its link can read the
+              conversation.
             </p>
           </form>
         </aside>
@@ -735,6 +748,10 @@
             placeholder="What’s on the agenda?"
           ></textarea>
         </label>
+        <label class="schedule-mode"
+          ><input id="schedule-instant" type="checkbox" name="instant" />No
+          scheduled time (instant call)</label
+        >
         <div class="schedule-fields">
           <label
             >Date &amp; time<input
@@ -744,6 +761,8 @@
               required /></label
           ><label
             >Duration<select name="duration">
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
               <option value="15">15 minutes</option>
               <option value="30">30 minutes</option>
               <option value="45">45 minutes</option>
@@ -751,6 +770,9 @@
               <option value="90">1½ hours</option>
               <option value="120">2 hours</option>
               <option value="180">3 hours</option>
+              <option value="240">4 hours</option>
+              <option value="360">6 hours</option>
+              <option value="480">8 hours</option>
             </select></label
           >
         </div>

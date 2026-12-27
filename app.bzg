@@ -11,6 +11,7 @@ var participantInfo = [null, null, null, null, null, null, null, null, null, nul
 
 var participantRooms = [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null];
 var participantVisits = [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null];
+var participantAccounts = [null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null];
 function profileField(profile, key) {
     // Missing object properties raise runtime errors in BSL.
     if (regex("\"" + key + "\":", stringifyJSON(profile)) == "") {
@@ -80,6 +81,7 @@ function removePeer(clientId) {
         participantRooms[clientId] = null;
         participantSessions[clientId] = null;
         participantInfo[clientId] = null;
+        participantAccounts[clientId] = null;
         var departure = stringifyJSON({kind: "left", id: clientId});
         for (var i = 0; i < maxConnections; i = i + 1) {
             if (participantSessions[i] != null && participantRooms[i] == room) {
@@ -106,7 +108,7 @@ server.get = function (path, request) {
         server.sendFile("public/dashboard.js");
     } else if (path == "/dashboard.css") {
         server.sendFile("public/dashboard.css");
-    } else if (path == "/api/dashboard" || path == "/api/meeting") {
+    } else if (path == "/api/dashboard" || path == "/api/meeting" || path == "/api/chat") {
         meetingApi(path, false);
     } else if (path == "/login/google") {
         if (server.oauthStart("https://accounts.google.com/o/oauth2/v2/auth",
@@ -154,7 +156,7 @@ server.get = function (path, request) {
 
 server.post = function (path, request) {
     server.addHeader("Cache-Control: no-store");
-    if (path == "/api/meetings" || path == "/api/meetings/save" || path == "/api/meetings/cancel") {
+    if (path == "/api/meetings" || path == "/api/meetings/save" || path == "/api/meetings/cancel" || path == "/api/meetings/update") {
         meetingApi(path, true);
     } else if (path == "/logout") {
         if (!allowedWrite()) {
@@ -241,6 +243,7 @@ server.onConnect = function (clientId, path) {
         }
         participantSessions[clientId] = server.getCookie("bsl_session");
         participantInfo[clientId] = {name: name, picture: picture};
+        participantAccounts[clientId] = userKey;
         server.send(clientId, stringifyJSON({kind: "self", id: clientId, user: participantInfo[clientId]}));
         for (var i = 0; i < maxConnections; i = i + 1) {
             if (i != clientId && participantSessions[i] != null && participantRooms[i] == room) {
@@ -273,9 +276,14 @@ server.onData = function (message, clientId) {
         } else if (kind == "chat") {
             var text = profileField(incoming, "text");
             if (text.type == "string" && text.size > 0 && text.size <= 1000) {
-                var outgoing = stringifyJSON({kind: "chat", from: clientId, text: text});
+                var saved = saveChat(participantRooms[clientId], participantAccounts[clientId], participantInfo[clientId], text);
+                if (saved.type != "object") {
+                    server.send(clientId, stringifyJSON({kind: "chat-error", message: "Could not save your message. Please try again.", text: text}));
+                    return;
+                }
                 for (var i = 0; i < maxConnections; i = i + 1) {
                     if (participantSessions[i] != null && participantRooms[i] == participantRooms[clientId]) {
+                        var outgoing = stringifyJSON({kind: "chat", from: clientId, id: saved.id, user: saved.user, text: saved.text, sent_at: saved.sent_at, own: participantAccounts[i] == participantAccounts[clientId]});
                         server.send(i, outgoing);
                     }
                 }

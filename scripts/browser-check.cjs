@@ -25,6 +25,9 @@ const assert = require("assert/strict");
     const page = await context.newPage();
     page.on("pageerror", (e) => errors.push(e.message));
     if (name) {
+      await page.route("**/api/chat?*", (route) =>
+        route.fulfill({ json: { messages: [], has_more: false } }),
+      );
       await page.route("**/api/csrf", (route) =>
         route.fulfill({ json: { token: "a".repeat(64) } }),
       );
@@ -112,6 +115,7 @@ const assert = require("assert/strict");
   // Test real browser peer connections against a simulated authenticated signaling relay.
   const clients = new Map();
   let nextId = 0;
+  let nextMessageId = 0;
   async function relay(page, name) {
     await page.routeWebSocket("**/signal?*", (ws) => {
       const id = nextId++,
@@ -132,9 +136,20 @@ const assert = require("assert/strict");
             ?.ws.send(
               JSON.stringify({ kind: "signal", from: id, data: m.data }),
             );
-        if (m.kind === "chat")
+        if (m.kind === "chat") {
+          const message = {
+            kind: "chat",
+            from: id,
+            id: ++nextMessageId,
+            user,
+            text: m.text,
+            sent_at: Math.floor(Date.now() / 1000),
+          };
           for (const c of clients.values())
-            c.ws.send(JSON.stringify({ kind: "chat", from: id, text: m.text }));
+            c.ws.send(
+              JSON.stringify({ ...message, own: c.user.name === name }),
+            );
+        }
       });
       ws.onClose(() => {
         clients.delete(id);

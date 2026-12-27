@@ -26,8 +26,8 @@ Call design preview from automated testing with **simulated authentication/signa
 
 ```text
 app.bzg                     BSL HTTP(S), OAuth, sessions, WebSocket relay
-meetings.bzg                SQLite schedules, saved invitations, attendance APIs
-circall.db                  Private schedules/history (created on startup; ignored)
+meetings.bzg                SQLite schedules, chat history, saved invitations, attendance APIs
+circall.db                  Private schedules/chat/history (created on startup; ignored)
 config.example.bzg          Safe configuration template
 config.bzg                  Your local secrets (ignored)
 package.json                BSL package manifest; not a Node server
@@ -44,13 +44,14 @@ scripts/check-secrets.ps1   Sensitive path check for index and Git history
 scripts/browser-check.cjs   Local browser integration checks
 scripts/gallery-check.cjs   Participant tile geometry checks used by browser checks
 scripts/dashboard-check.cjs Isolated BSL/SQLite and dashboard integration checks
+scripts/call-records-check.cjs Saved chat and host editing checks used by dashboard checks
 scripts/security-check.cjs  Codespaces proxy/CSRF/logout regression checks
 docs/DEMO-CHECKLIST.md       Recording and submission checklist
 ```
 
-OAuth uses the starter's server-side authorization-code flow: state validation, code exchange, profile lookup, and an HttpOnly, Secure, SameSite=Lax session cookie. `/api/me` checks the session. Authenticated `/api/csrf` issues a separate session-bound token; browser mutations send it in `X-CSRF-Token`, and `/signal` verifies it during admission alongside the session cookie and origin. BSL relays offers, answers, ICE candidates, media state, and chat. Each browser creates a direct WebRTC connection to every other participant. Video/audio are not routed through BSL; TURN can relay media when required by the network. Chat is relayed by the server and retained only in the current page until sign-out/reload.
+OAuth uses the starter's server-side authorization-code flow: state validation, code exchange, profile lookup, and an HttpOnly, Secure, SameSite=Lax session cookie. `/api/me` checks the session. Authenticated `/api/csrf` issues a separate session-bound token; browser mutations send it in `X-CSRF-Token`, and `/signal` verifies it during admission alongside the session cookie and origin. BSL relays offers, answers, ICE candidates, media state, and chat. Each browser creates a direct WebRTC connection to every other participant. Video/audio are not routed through BSL; TURN can relay media when required by the network. Chat messages are saved to SQLite before being broadcast to the room.
 
-Calls use separate rooms, with at most eight signaling clients per room and 64 across the server. The legacy shared room remains at `/?room=lobby`. There is no recording feature or persistent chat history. Joining without camera/microphone is supported by turning both off before joining. Camera and microphone are requested separately: if only one device works, Circall joins with that device, switches the unavailable control off, and explains the failure. If neither works, it shows device-specific instructions; you can explicitly switch both off to join without devices. Camera off stops/releases the camera track, while microphone mute disables its audio track. Leave stops all device tracks and releases the devices.
+Calls use separate rooms, with at most eight signaling clients per room and 64 across the server. The legacy shared room remains at `/?room=lobby`; it has no user organizer and cannot be edited. Chat history is persistent; call recording is not provided. Joining without camera/microphone is supported by turning both off before joining. Camera and microphone are requested separately: if only one device works, Circall joins with that device, switches the unavailable control off, and explains the failure. If neither works, it shows device-specific instructions; you can explicitly switch both off to join without devices. Camera off stops/releases the camera track, while microphone mute disables its audio track. Leave stops all device tracks and releases the devices.
 
 ## Camera preview and call controls
 
@@ -70,11 +71,16 @@ On 2026-12-27, the local **HD Webcam** was checked through Circall's actual prev
 
 ## Dashboard, scheduling, and call links
 
+**Saved chat:** messages stay with their room after participants leave, refresh, sign out, or the server restarts. Reopen the same call link from your dashboard/history to read the conversation without opening your camera or joining. Sending still requires joining the live call. The latest 100 messages load first; **Load earlier messages** pages backward through the archive, and **Refresh chat** checks for newer messages while outside the call. Stored server timestamps, author names, avatars, and account-based outgoing bubbles survive sign-in changes. Message IDs prevent duplicates when history and live chat arrive together.
+
+Anyone signed in with a room's link can read its saved chat, including a cancelled room's archive. Treat the invitation as access to that conversation. Signing out clears messages from the page without deleting the room's archive. Messages sent before this feature was deployed were never stored and cannot be recovered. New messages remain in the private database until that database is removed; there is no automatic expiry or message deletion UI.
+
 After signing in, `/` opens your dashboard. **Start a call** creates an instant room. **Schedule a call** asks for a title, optional agenda, local date/time, and duration; it saves the call and generates a link such as `https://YOUR-SERVER/?room=24-character-room-id`. Copy the link from the scheduling confirmation, dashboard row, or call screen. Keep using the same shared HTTPS server for everyone in the group; localhost links only work on your own computer.
 
 - **Overview** shows the next call, upcoming count, your scheduled count, and recent attendance count.
 - **Upcoming calls** includes your scheduled calls and invitations you saved, until their planned end time.
 - **Scheduled calls** lists calls you organized, including past and cancelled schedules. Only the organizer can cancel. Cancellation is rejected while anyone is connected.
+- **Edit details** on your dashboard row or call screen lets the organizer change the title, description, date/time, and duration while keeping the same invitation link and chat archive. Connected participants receive updated details immediately; waiting pages refresh details periodically or on reload. Guests cannot edit, and the server checks ownership independently of the UI. Cancelled calls cannot be edited.
 - **Call history** records each actual join/leave visit, including rejoining the same room. Opening a link alone is not attendance.
 - A guest opens a link, signs in, returns to that room, and can choose **Save call** to keep it on their dashboard. Joining also saves the room automatically.
 
@@ -84,11 +90,11 @@ Dashboard design preview from the isolated test server, using synthetic accounts
 
 Anyone signed in who possesses an active room link can join it. Links are not restricted to an email invite list; no invitation emails or calendar reminders are sent. Scheduling times are advisory: participants may enter early or rejoin after the planned end. Cancelling disables future admission. Each room's signaling and chat are checked on the server and cannot target another room.
 
-The form uses the browser's displayed IANA time zone (for example, Asia/Manila); times are sent as UTC Unix seconds and displayed in each viewer's local zone. The server rejects past dates, invalid durations, and dates more than three years ahead. Duration describes the planned schedule and does not terminate an active call.
+The form uses the browser's displayed IANA time zone (for example, Asia/Manila); times are sent as UTC Unix seconds and displayed in each viewer's local zone. Newly selected dates must be in the future, within three years; an organizer editing other details can keep an existing start time even after it has passed. **No scheduled time** switches a room to an instant call, and clearing it lets you choose a schedule. Duration must be 5–480 minutes; it describes the planned schedule and does not terminate an active call.
 
 `circall.db` stores schedules, saved room references, and account-specific visits using the BSL `sqlite` dependency. Records survive server restarts, but OAuth sessions still expire after an hour and disappear on restart. Accounts are identified by Google `sub` or GitHub ID; signing in through different providers creates separate histories. History is private to the account; a dashboard returns up to 200 owned/saved calls and the latest 100 attendance visits. It does not expose a full attendee list to organizers. A 20-second heartbeat bounds the last known attendance time if the server is interrupted; recovered visits are marked **Interrupted**.
 
-The database must remain writable and private. Keep it out of Git, back it up when needed, and preserve the Codespaces disk or attach persistent storage in deployment. Deleting the Codespace/database removes saved schedules and history. There is no background reminder service or third-party calendar integration.
+The database must remain writable and private. Keep it out of Git, back it up when needed, and preserve the Codespaces disk or attach persistent storage in deployment. Deleting the Codespace/database removes saved schedules, conversations, and attendance history. Updating the app creates the chat table automatically in the existing database. There is no background reminder service or third-party calendar integration.
 
 If joining fails, read the error banner: blocked access requires allowing camera/microphone in the browser's site controls and in Windows Settings > Privacy & security; a device that cannot start may be in use by another app or may be a virtual input selected in the browser. Check the selected webcam and microphone (for example, a physical microphone rather than an unavailable virtual input), close competing apps, and retry. A session/configuration error is reported separately from device access. Browser permission changes require your action; Circall does not override them. [Media capture error reference](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia#exceptions).
 
@@ -201,8 +207,8 @@ document.getElementById("participant-count").textContent = inCall
 Media state uses the existing authenticated signal relay, so remote camera/mic badges follow the actual toggles. Audio activity borders use a local Web Audio analyser. Chat messages are inserted with `textContent`, never interpreted as HTML:
 
 ```javascript
-body.textContent = text;
-entry.className = "chat-entry" + (user === selfUser ? " own" : "");
+body.textContent = message.text;
+entry.className = "chat-entry" + (own ? " own" : "");
 ```
 
 Backend changes disable HTTP keep-alive because the native OAuth redirects omit response lengths (WebSockets stay persistent), and include configurable port/TLS mode, explicit routes for the stylesheet and client script, and authenticated `/api/ice`. No arbitrary static file path is served. Provider code exchange and cookie/session handling remain in BSL:
@@ -249,6 +255,8 @@ The browser harness expects the local HTTPS server above on port 8443 and Chrome
 Run the new dashboard integration check with `node scripts/dashboard-check.cjs`. It starts its own **loopback-only** BSL fixture on port 8444 with a separate ignored database/config and synthetic OAuth sessions, then stops it. It verifies real BSL/SQLite scheduling, copyable links, time-zone conversion, per-account access, SQL/HTML input handling, sign-in returning to an invitation, saved invitations, real browser media and room-separated chat/signaling, cancellation rules, eight-client capacity, history, restart persistence, and mobile layouts. It uses local `cert/` files, Chrome, BSL, and installed `http`/`sqlite` packages. It never adds a test sign-in route to the production server. Set `CIRCALL_BSL_PATH` if your runtime is elsewhere.
 
 Set `CIRCALL_CHECK_UI=1` when running the dashboard check to also run the browser checks against its isolated server. The included `gallery-check.cjs` exercises 1–8 synthetic tiles across desktop, tablet, phone, portrait/landscape, chat/people panels, fullscreen, presentation, and the waiting space. It checks actual tile rectangles for overlap, clipping, consistent aspect ratio, centered rows, visible controls, and unwanted scrolling. This checks layout separately from real group media connectivity.
+
+`call-records-check.cjs` runs within the dashboard fixture. It verifies organizer editing from the dashboard and an active call, guest rejection, unchanged links, live metadata updates, time-zone conversion, keeping past schedules, switching to instant calls, CSRF/validation, and saved chat across leave/reload/sign-out/server restart. It also checks older-message pagination, missed messages during an absence, original authors/timestamps, UTF-8 limits, room isolation, HTML/SQL escaping, and mobile archive reading. All accounts/messages are synthetic; the production database and OAuth credentials are not used.
 
 `node scripts/security-check.cjs` starts a separate loopback HTTP fixture on port 8445 with synthetic sessions and a disposable database. It simulates the rewritten Codespaces Origin and verifies session-bound CSRF for mutations and WebSockets, rejects missing/wrong-session tokens and unrelated origins, and checks that logout clears the cookie/session and disconnects active call sockets. No real credentials are loaded into either fixture. CSRF tokens are separate from the HttpOnly login cookie, are cleared on logout/restart, and expire with the session window; they are not OAuth client secrets.
 

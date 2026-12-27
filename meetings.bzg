@@ -10,6 +10,8 @@ if (storageReady) {
     storageReady = storageReady && db.exec("CREATE TABLE IF NOT EXISTS saved_meetings (room TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY(room,user_id));") == 1;
     storageReady = storageReady && db.exec("CREATE TABLE IF NOT EXISTS visits (id TEXT PRIMARY KEY, room TEXT NOT NULL, user_id TEXT NOT NULL, joined_at INTEGER NOT NULL, last_seen INTEGER NOT NULL, left_at INTEGER, reason TEXT NOT NULL DEFAULT '');") == 1;
     storageReady = storageReady && db.exec("CREATE INDEX IF NOT EXISTS visits_user ON visits(user_id,joined_at);") == 1;
+    storageReady = storageReady && db.exec("CREATE TABLE IF NOT EXISTS chat_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, room TEXT NOT NULL, user_id TEXT NOT NULL, name TEXT NOT NULL, picture TEXT NOT NULL, body TEXT NOT NULL, sent_at INTEGER NOT NULL);") == 1;
+    storageReady = storageReady && db.exec("CREATE INDEX IF NOT EXISTS chat_room_id ON chat_messages(room,id);") == 1;
     storageReady = storageReady && db.exec("CREATE TABLE IF NOT EXISTS session_csrf (session_id TEXT PRIMARY KEY, token TEXT NOT NULL, created_at INTEGER NOT NULL);") == 1;
     // OAuth sessions are in memory and disappear on restart.
     storageReady = storageReady && db.exec("DELETE FROM session_csrf;") == 1;
@@ -148,6 +150,20 @@ function roomCount(room) {
     return count;
 }
 
+function saveChat(room, userId, user, text) {
+    if (!storageReady) { return null; }
+    var roomSql = sqlText(room);
+    var userSql = sqlText(userId);
+    var nameSql = sqlText(user.name);
+    var pictureSql = sqlText(user.picture);
+    var bodySql = sqlText(text);
+    var now = currentTime();
+    if (db.exec("INSERT INTO chat_messages (room,user_id,name,picture,body,sent_at) VALUES (" + roomSql + "," + userSql + "," + nameSql + "," + pictureSql + "," + bodySql + "," + now + ");") != 1) { return null; }
+    var stored = db.query("SELECT last_insert_rowid() AS id;");
+    if (stored.type != "array" || stored.size != 1) { return null; }
+    return {id: stored[0].id, user: user, text: text, sent_at: now};
+}
+
 function meetingApi(path, isPost) {
     if (!storageReady) { apiError("Call storage is unavailable. Check the server database.", 503); return; }
     var rawProfile = server.oauthSessionGet();
@@ -170,7 +186,19 @@ function meetingApi(path, isPost) {
         server.sendResponse("{\"meetings\":" + meetingsJson + ",\"history\":" + historyJson + ",\"now\":" + now + "}", "application/json", 200);
         return;
     }
-    if (isPost && path == "/api/meetings") {
+    var requestedRoom = server.getQuery("room");
+    if (isPost) { requestedRoom = server.getPost("room"); }
+    var meeting = null;
+    if (path != "/api/meetings") {
+        meeting = loadMeeting(requestedRoom);
+        if (meeting.type != "object") { apiError("This call link was not found.", 404); return; }
+    }
+    var editing = path == "/api/meetings/update";
+    if (isPost && (path == "/api/meetings" || editing)) {
+        if (editing) {
+            if (meeting.owner != key) { apiError("Only the organizer can edit this call.", 403); return; }
+            if (meeting.cancelled == 1) { apiError("This call was cancelled.", 410); return; }
+        }
         var title = server.getPost("title");
         var description = server.getPost("description");
         var start = server.getPost("starts_at");
@@ -188,15 +216,27 @@ function meetingApi(path, isPost) {
         if (!instant) {
             if (start.type != "string" || start.size < 1 || start.size > 12 || !allowedChars(start,"0123456789")) { apiError("Choose a future date and time.", 400); return; }
             startsAt = int(start);
-            if (startsAt <= now || startsAt > now + 94608000) { apiError("Choose a future date within the next three years.", 400); return; }
+            var unchangedStart = false;
+            if (editing) { unchangedStart = startsAt == meeting.starts_at; }
+            if ((!unchangedStart && startsAt <= now) || startsAt > now + 94608000) { apiError("Choose a future date within the next three years, or keep the existing schedule.", 400); return; }
+        }
+        var titleSql = sqlText(title);
+        var descriptionSql = sqlText(description);
+        var zoneSql = sqlText(zone);
+        if (editing) {
+            var requestedSql = sqlText(requestedRoom);
+            if (db.exec("UPDATE meetings SET title=" + titleSql + ",description=" + descriptionSql + ",starts_at=" + startsAt + ",duration=" + duration + ",timezone=" + zoneSql + " WHERE room=" + requestedSql + " AND owner=" + keySql + ";") != 1) { apiError("Could not update this call.", 503); return; }
+            var changed = stringifyJSON({kind: "meeting-updated", room: requestedRoom});
+            for (var i = 0; i < maxConnections; i = i + 1) {
+                if (participantSessions[i] != null && participantRooms[i] == requestedRoom) { server.send(i, changed); }
+            }
+            jsonResponse({updated: true, room: requestedRoom, url: baseUrl + "/?room=" + requestedRoom}, 200);
+            return;
         }
         var token = server.generateSessionToken();
         if (token.type != "string") { apiError("Could not create a call link.", 503); return; }
         var room = substr(token, 0, 24);
         var roomSql = sqlText(room);
-        var titleSql = sqlText(title);
-        var descriptionSql = sqlText(description);
-        var zoneSql = sqlText(zone);
         var organizer = displayName(profile);
         var organizerSql = sqlText(organizer);
         var result = db.exec("INSERT INTO meetings (room,owner,title,description,starts_at,duration,timezone,organizer,created_at) VALUES (" + roomSql + "," + keySql + "," + titleSql + "," + descriptionSql + "," + startsAt + "," + duration + "," + zoneSql + "," + organizerSql + "," + now + ");");
@@ -204,12 +244,24 @@ function meetingApi(path, isPost) {
         jsonResponse({room: room, url: baseUrl + "/?room=" + room}, 201);
         return;
     }
-    var requestedRoom = server.getQuery("room");
-    if (isPost) { requestedRoom = server.getPost("room"); }
-    var meeting = loadMeeting(requestedRoom);
-    if (meeting.type != "object") { apiError("This call link was not found.", 404); return; }
     var requestedSql = sqlText(requestedRoom);
-    if (!isPost && path == "/api/meeting") {
+    if (!isPost && path == "/api/chat") {
+        var before = server.getQuery("before");
+        var olderThan = "";
+        if (before.type == "string") {
+            if (before.size < 1 || before.size > 15 || !allowedChars(before,"0123456789") || int(before) < 1) { apiError("Invalid message cursor.", 400); return; }
+            olderThan = " AND id<" + int(before);
+        }
+        var rows = db.query("SELECT id,name,picture,body AS text,sent_at,(user_id=" + keySql + ") AS own FROM chat_messages WHERE room=" + requestedSql + olderThan + " ORDER BY id DESC LIMIT 100;");
+        if (rows.type != "array") { apiError("Could not load this conversation.", 503); return; }
+        var more = false;
+        if (rows.size > 0) {
+            var oldest = rows[rows.size - 1].id;
+            var earlier = db.query("SELECT id FROM chat_messages WHERE room=" + requestedSql + " AND id<" + oldest + " LIMIT 1;");
+            more = earlier.type == "array" && earlier.size > 0;
+        }
+        jsonResponse({messages: rows, has_more: more}, 200);
+    } else if (!isPost && path == "/api/meeting") {
         var details = db.query("SELECT " + columns + " FROM meetings m WHERE m.room=" + requestedSql + ";");
         jsonResponse(details[0], 200);
     } else if (isPost && path == "/api/meetings/save") {

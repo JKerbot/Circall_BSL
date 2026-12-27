@@ -498,6 +498,18 @@
 #schedule-form textarea {
   resize: vertical;
 }
+#schedule-form .schedule-mode {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+#schedule-form .schedule-mode input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--maroon);
+  flex-shrink: 0;
+}
 .schedule-fields {
   display: grid;
   grid-template-columns: 1.4fr 1fr;

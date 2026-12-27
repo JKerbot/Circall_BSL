@@ -528,6 +528,13 @@ const errors = [];
       (cookie) => cookie.name === "bsl_session",
     ),
   );
+  const verifyCallRecords = await require("./call-records-check.cjs")({
+    base,
+    account,
+    post,
+    eventually,
+    pause,
+  });
   // Saved schedules/history survive a process restart; sessions intentionally do not.
   await stop();
   await start(anonymous.request);
@@ -553,6 +560,7 @@ const errors = [];
     ),
   );
   assert.equal(errors.length, 0, errors.join("\n"));
+  await verifyCallRecords();
   if (process.env.CIRCALL_CHECK_UI === "1") {
     await new Promise((resolve, reject) => {
       const runner = spawn(process.execPath, ["scripts/browser-check.cjs"], {

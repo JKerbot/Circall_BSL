@@ -38,11 +38,13 @@ module.exports = async function checkGallery(page) {
     await settle();
   }
   async function panel(next) {
+    // Let responsive media-query listeners finish after a viewport change.
+    await settle();
     const current = await page.locator("#call-view").getAttribute("data-panel");
     if (current !== next) {
       const id = next === "none" ? `${current}-toggle` : `${next}-toggle`;
-      // Mobile panels cover the toolbar; close their own visible close button.
-      if (current !== "none") await page.locator(`#${current}-close`).click();
+      // Escape also works if the mobile breakpoint has just closed the panel.
+      if (current !== "none") await page.keyboard.press("Escape");
       if (next !== "none") await page.locator(`#${id}`).click();
     }
     await settle();

@@ -16,6 +16,9 @@
   let csrfLoading = null;
   let serverOffset = 0;
   const dialog = $("schedule-dialog");
+  let editingMeeting = null;
+  let currentMeeting = null;
+  let initialStartText = "";
 
   const roomUrl = (room) =>
     `${location.origin}/?room=${encodeURIComponent(room)}`;
@@ -38,6 +41,34 @@
       hour: "numeric",
       minute: "2-digit",
     });
+  function localStart(seconds) {
+    const date = new Date(seconds * 1000);
+    return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16);
+  }
+  function renderCall(meeting) {
+    currentMeeting = meeting;
+    $("call-title").textContent = meeting.title;
+    $("call-details").textContent =
+      `${meeting.starts_at ? `${longDate(meeting.starts_at)} (${zone}) · ${meeting.duration} min` : `Instant call · ${meeting.duration} min`} · Organized by ${meeting.organizer}`;
+    $("call-description").textContent = meeting.description || "";
+    $("call-description").hidden = !meeting.description;
+    $("edit-call").hidden = !meeting.is_owner || !!meeting.cancelled;
+    $("save-call").hidden = !!meeting.is_owner || !!meeting.cancelled;
+  }
+  async function refreshMeeting() {
+    const generation = authGeneration;
+    const meeting = await api(
+      `/api/meeting?room=${encodeURIComponent(requestedRoom)}`,
+    );
+    if (generation !== authGeneration) return;
+    renderCall(meeting);
+    roomReady = !meeting.cancelled;
+    if (!roomReady) $("join").disabled = true;
+    else if (!window.CircallCall?.snapshot().busy) $("join").disabled = false;
+    return meeting;
+  }
   function notice(message, error = false) {
     const target = $(error ? "dashboard-error" : "dashboard-feedback");
     target.textContent = message;
@@ -178,6 +209,9 @@
       );
     }
     if (!history && item.is_owner && !item.cancelled) {
+      const edit = el("button", "dash-button secondary", "Edit details");
+      edit.onclick = () => openSchedule(item);
+      actions.append(edit);
       const cancel = el("button", "dash-button subtle", "Cancel");
       cancel.onclick = async () => {
         if (
@@ -301,26 +335,62 @@
       $("dashboard-refresh").disabled = false;
     }
   }
-  function openSchedule() {
+  function openSchedule(meeting = null) {
+    editingMeeting = meeting;
     $("schedule-form").reset();
     $("schedule-form").hidden = false;
     $("schedule-result").hidden = true;
     $("schedule-error").hidden = true;
     $("schedule-submit").disabled = false;
-    // datetime-local contains wall-clock time in the viewer's browser zone.
-    const now = new Date();
-    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000);
-    $("schedule-start").min = local.toISOString().slice(0, 16);
-    const next = new Date(now.getTime() + 60 * 60000);
-    $("schedule-start").value = new Date(
-      next.getTime() - next.getTimezoneOffset() * 60000,
-    )
-      .toISOString()
-      .slice(0, 16);
+    $("schedule-title").textContent = meeting
+      ? "Edit call details"
+      : "Schedule a call";
+    $("schedule-submit").textContent = meeting
+      ? "Save changes"
+      : "Create call & link";
+    $("schedule-name").value = meeting?.title || "";
+    $("schedule-form").elements.description.value = meeting?.description || "";
+    const duration = $("schedule-form").elements.duration;
+    duration
+      .querySelectorAll("[data-custom-duration]")
+      .forEach((option) => option.remove());
+    if (
+      meeting &&
+      ![...duration.options].some(
+        (option) => option.value === String(meeting.duration),
+      )
+    ) {
+      const option = new Option(
+        `${meeting.duration} minutes`,
+        String(meeting.duration),
+      );
+      option.dataset.customDuration = "true";
+      duration.add(option);
+    }
+    duration.value = String(meeting?.duration || 60);
+    $("schedule-instant").checked = !!meeting && !meeting.starts_at;
+    $("schedule-start").min = meeting
+      ? ""
+      : localStart(Date.now() / 1000 + serverOffset);
+    initialStartText = localStart(
+      meeting?.starts_at || Date.now() / 1000 + serverOffset + 3600,
+    );
+    $("schedule-start").value = initialStartText;
+    $("schedule-timezone").textContent =
+      `Times shown in ${zone}. ${meeting ? "Your existing invitation link stays the same." : "Your call is stored in UTC."}`;
+    scheduleMode();
     dialog.showModal();
     $("schedule-name").focus();
   }
-  $("schedule-open").onclick = openSchedule;
+  function scheduleMode() {
+    $("schedule-start").disabled = $("schedule-instant").checked;
+    $("schedule-start").required = !$("schedule-instant").checked;
+  }
+  $("schedule-instant").onchange = scheduleMode;
+  $("schedule-open").onclick = () => openSchedule();
+  $("edit-call").onclick = () => {
+    if (currentMeeting?.is_owner) openSchedule(currentMeeting);
+  };
   $("schedule-close").onclick = () => dialog.close();
   $("schedule-cancel").onclick = () => dialog.close();
   $("schedule-form").onsubmit = async (event) => {
@@ -328,9 +398,17 @@
     const form = new FormData(event.currentTarget);
     const title = String(form.get("title")).trim();
     const description = String(form.get("description")).trim();
-    const startsAt = Math.floor(
-      new Date(String(form.get("start"))).getTime() / 1000,
-    );
+    const editing = editingMeeting;
+    const instant = $("schedule-instant").checked;
+    let startsAt = instant
+      ? 0
+      : Math.floor(new Date(String(form.get("start"))).getTime() / 1000);
+    if (
+      !instant &&
+      editing?.starts_at &&
+      $("schedule-start").value === initialStartText
+    )
+      startsAt = editing.starts_at;
     const errorBox = $("schedule-error");
     errorBox.hidden = true;
     if (
@@ -338,24 +416,43 @@
       new TextEncoder().encode(title).length > 120 ||
       new TextEncoder().encode(description).length > 1000 ||
       !Number.isFinite(startsAt) ||
-      startsAt <= Date.now() / 1000 + serverOffset
+      (!instant &&
+        startsAt !== editing?.starts_at &&
+        startsAt <= Date.now() / 1000 + serverOffset)
     ) {
       errorBox.textContent =
-        "Enter a title (up to 120 UTF-8 bytes), a short description, and a future date and time.";
+        "Enter a title (up to 120 UTF-8 bytes), a short description, and a future time, or keep the existing schedule.";
       errorBox.hidden = false;
       return;
     }
     $("schedule-submit").disabled = true;
     const generation = authGeneration;
     try {
-      const created = await api("/api/meetings", {
-        title,
-        description,
-        starts_at: startsAt,
-        duration: form.get("duration"),
-        timezone: zone,
-      });
+      const created = await api(
+        editing ? "/api/meetings/update" : "/api/meetings",
+        {
+          ...(editing ? { room: editing.room } : {}),
+          title,
+          description,
+          starts_at: startsAt,
+          duration: form.get("duration"),
+          timezone: zone,
+          instant: instant ? "1" : "0",
+        },
+      );
       if (generation !== authGeneration) return;
+      if (editing) {
+        dialog.close();
+        if (requestedRoom) {
+          await refreshMeeting();
+          $("status").textContent =
+            "Call details updated. Your invitation link stays the same.";
+        } else {
+          await loadDashboard();
+          notice("Call details updated. Your invitation link stays the same.");
+        }
+        return;
+      }
       $("schedule-form").hidden = true;
       $("schedule-result").hidden = false;
       $("created-call-link").value = roomUrl(created.room);
@@ -485,6 +582,9 @@
       authGeneration++;
       csrfToken = "";
       csrfLoading = null;
+      currentMeeting = null;
+      editingMeeting = null;
+      $("edit-call").hidden = true;
       document.body.classList.remove("call-mode", "in-call");
       document
         .querySelectorAll("dialog[open]")
@@ -501,6 +601,7 @@
         ? `google:${user.sub}`
         : `github:${user.id || user.login}`;
       if (key === userKey) return;
+      window.dispatchEvent(new Event("circall:chat-reset"));
       userKey = key;
       csrfToken = "";
       csrfLoading = null;
@@ -533,9 +634,8 @@
           `/api/meeting?room=${encodeURIComponent(requestedRoom)}`,
         );
         if (generation !== authGeneration) return;
-        $("call-title").textContent = meeting.title;
-        $("call-details").textContent =
-          `${meeting.starts_at ? `${longDate(meeting.starts_at)} (${zone}) · ${meeting.duration} min` : "Instant call"} · Organized by ${meeting.organizer}`;
+        renderCall(meeting);
+        window.dispatchEvent(new Event("circall:room-ready"));
         if (meeting.cancelled)
           throw new Error("This call was cancelled by the organizer.");
         roomReady = true;
@@ -549,7 +649,13 @@
       }
     },
   };
+  window.addEventListener("circall:meeting-updated", () => {
+    if (userKey && requestedRoom)
+      refreshMeeting().catch((error) => showError(error.message));
+  });
   setInterval(() => {
     if (userKey && !$("dashboard-view").hidden) loadDashboard();
+    else if (userKey && requestedRoom && !document.hidden)
+      refreshMeeting().catch(() => {});
   }, 60000);
 })();

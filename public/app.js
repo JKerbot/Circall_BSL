@@ -32,6 +32,12 @@ function setStatus(message) {
 }
 let profileUser = { name: "You" };
 let messageCount = 0;
+const savedMessages = new Map();
+let chatVersion = 0;
+let chatLoads = 0;
+let earlierLoading = false;
+let oldestFetched = Infinity;
+let chatLatestRequest = 0;
 function refreshTiles() {
   const inCall = selfId !== null;
   const hasVideo = !!outgoingTrack("video") && (presentation || enabled.video);
@@ -110,9 +116,25 @@ function avatar(user) {
   }
   return icon;
 }
-function addChat(user, text) {
+function addChat(message, scroll = true) {
+  if (
+    !Number.isSafeInteger(message.id) ||
+    message.id < 1 ||
+    savedMessages.has(message.id) ||
+    typeof message.text !== "string" ||
+    message.text.length > 1000 ||
+    !Number.isFinite(message.sent_at)
+  )
+    return;
+  const user = message.user || { name: message.name, picture: message.picture };
+  if (typeof user.name !== "string") return;
+  const own = message.own === true || message.own === 1;
+  const nearBottom =
+    chatLog.scrollHeight - chatLog.scrollTop - chatLog.clientHeight < 60;
   const entry = document.createElement("div");
-  entry.className = "chat-entry" + (user === selfUser ? " own" : "");
+  entry.className = "chat-entry" + (own ? " own" : "");
+  entry.dataset.messageId = String(message.id);
+  savedMessages.set(message.id, message);
   document.getElementById("chat-empty")?.remove();
   document.getElementById("message-count").textContent = String(++messageCount);
   const content = document.createElement("div");
@@ -120,21 +142,89 @@ function addChat(user, text) {
   const name = document.createElement("strong");
   name.textContent = user.name;
   const body = document.createElement("p");
-  body.textContent = text;
+  body.textContent = message.text;
   const meta = document.createElement("div");
   meta.className = "chat-meta";
   const time = document.createElement("time");
-  time.dateTime = new Date().toISOString();
+  const sent = new Date(message.sent_at * 1000);
+  time.dateTime = sent.toISOString();
+  time.title = sent.toLocaleString();
   time.textContent = new Intl.DateTimeFormat(undefined, {
     hour: "2-digit",
     minute: "2-digit",
-  }).format(new Date());
+  }).format(sent);
   meta.append(name, time);
   content.append(meta, body);
   entry.append(avatar(user), content);
-  chatLog.appendChild(entry);
-  chatLog.scrollTop = chatLog.scrollHeight;
+  const later = [...chatLog.children].find(
+    (node) => Number(node.dataset.messageId) > message.id,
+  );
+  chatLog.insertBefore(entry, later || null);
+  if (scroll && (nearBottom || own)) chatLog.scrollTop = chatLog.scrollHeight;
 }
+async function loadChatHistory(older = false) {
+  if (
+    app.hidden ||
+    document.getElementById("call-view").hidden ||
+    (older && earlierLoading)
+  )
+    return;
+  const version = chatVersion;
+  const room = window.Circall.room();
+  const before = older && Number.isFinite(oldestFetched) ? oldestFetched : null;
+  // A fresh latest page may follow a long absence. Page backward from that
+  // contiguous page, even when older messages are already visible locally.
+  if (!older) chatLatestRequest++;
+  const latestRequest = chatLatestRequest;
+  const previousHeight = chatLog.scrollHeight;
+  const previousTop = chatLog.scrollTop;
+  const nearBottom = previousHeight - previousTop - chatLog.clientHeight < 60;
+  const earlierButton = document.getElementById("chat-earlier");
+  const feedback = document.getElementById("chat-history-status");
+  if (older) earlierLoading = true;
+  chatLoads++;
+  chatLog.setAttribute("aria-busy", "true");
+  earlierButton.disabled = true;
+  document.getElementById("chat-refresh").disabled = true;
+  feedback.hidden = true;
+  try {
+    const response = await fetch(
+      `/api/chat?room=${encodeURIComponent(room)}${before ? `&before=${before}` : ""}`,
+      { cache: "no-store" },
+    );
+    const data = await response.json();
+    if (version !== chatVersion || latestRequest !== chatLatestRequest) return;
+    if (!response.ok || !Array.isArray(data.messages))
+      throw new Error(data.error || "Could not load this conversation.");
+    for (const message of data.messages) addChat(message, false);
+    const oldest = Math.min(...data.messages.map((message) => message.id));
+    oldestFetched = oldest;
+    earlierButton.hidden = !data.has_more;
+    if (older)
+      chatLog.scrollTop = previousTop + chatLog.scrollHeight - previousHeight;
+    else if (nearBottom) chatLog.scrollTop = chatLog.scrollHeight;
+  } catch (error) {
+    if (version === chatVersion) {
+      feedback.textContent = `${error.message || "Could not load this conversation."} Use Refresh chat to try again.`;
+      feedback.hidden = false;
+    }
+  } finally {
+    if (version === chatVersion) {
+      chatLoads--;
+      if (older) earlierLoading = false;
+      earlierButton.disabled = chatLoads > 0;
+      document.getElementById("chat-refresh").disabled = chatLoads > 0;
+      chatLog.setAttribute("aria-busy", String(chatLoads > 0));
+    }
+  }
+}
+document.getElementById("chat-earlier").onclick = () => loadChatHistory(true);
+document.getElementById("chat-refresh").onclick = () => loadChatHistory();
+window.addEventListener("circall:room-ready", () => {
+  resetChat();
+  loadChatHistory();
+});
+window.addEventListener("circall:chat-reset", resetChat);
 function removeParticipant(id) {
   const participant = participants.get(id);
   if (!participant) return;
@@ -291,6 +381,7 @@ async function handleMessage(text, myGeneration) {
     selfId = message.id;
     selfUser = message.user;
     setChatReady(true);
+    loadChatHistory();
     window.callJoinedAt = Date.now();
     setStatus("Waiting for participants...");
     return;
@@ -325,10 +416,19 @@ async function handleMessage(text, myGeneration) {
     return;
   }
   if (message.kind === "chat") {
-    const user =
-      message.from === selfId ? selfUser : participants.get(message.from)?.user;
-    if (user && typeof message.text === "string" && message.text.length <= 1000)
-      addChat(user, message.text);
+    addChat(message);
+    return;
+  }
+  if (message.kind === "chat-error") {
+    if (!chatInput.value && typeof message.text === "string")
+      chatInput.value = message.text;
+    showError(
+      message.message || "Could not save your message. Please try again.",
+    );
+    return;
+  }
+  if (message.kind === "meeting-updated") {
+    window.dispatchEvent(new Event("circall:meeting-updated"));
     return;
   }
   if (message.kind !== "signal") return;
@@ -990,6 +1090,17 @@ async function checkSession() {
   }
 }
 function resetChat() {
+  chatVersion++;
+  chatLoads = 0;
+  earlierLoading = false;
+  oldestFetched = Infinity;
+  chatLatestRequest++;
+  savedMessages.clear();
+  document.getElementById("chat-earlier").hidden = true;
+  document.getElementById("chat-earlier").disabled = false;
+  document.getElementById("chat-refresh").disabled = false;
+  document.getElementById("chat-history-status").hidden = true;
+  chatLog.setAttribute("aria-busy", "false");
   chatLog.replaceChildren(emptyChat.cloneNode(true));
   messageCount = 0;
   document.getElementById("message-count").textContent = "0";
