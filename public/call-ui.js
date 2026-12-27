@@ -5,15 +5,129 @@
   const settings = $("device-settings");
   const workspace = $("call-view");
   const gallery = $("videos");
+  const focusArea = $("video-focus");
+  const sidebar = $("video-sidebar");
   let navOpener = $("nav-toggle");
   let panel = matchMedia("(max-width: 900px)").matches ? "none" : "chat";
   let rosterKey = "";
   let screenBusy = false;
+  let pinnedTile = null;
+  let followPresentation = true;
+  let wasInCall = false;
+  const tileOrder = new WeakMap();
+  let nextTileOrder = 0;
+
+  function tileLabel(tile) {
+    return (
+      tile.dataset.tileLabel ||
+      tile.querySelector(".person")?.textContent ||
+      "video"
+    );
+  }
+  function prepareTile(tile) {
+    if (!tileOrder.has(tile)) tileOrder.set(tile, nextTileOrder++);
+    let button = tile.querySelector(".tile-pin");
+    if (!button) {
+      button = document.createElement("button");
+      button.type = "button";
+      button.className = "tile-pin";
+      const icon = document.createElementNS(
+        "http://www.w3.org/2000/svg",
+        "svg",
+      );
+      icon.setAttribute("aria-hidden", "true");
+      const use = document.createElementNS(icon.namespaceURI, "use");
+      use.setAttribute("href", "#i-pin");
+      icon.append(use);
+      button.append(icon);
+      tile.append(button);
+    }
+    const pinned = tile === pinnedTile;
+    const label = `${pinned ? "Unpin" : "Pin"} ${tileLabel(tile)}`;
+    button.setAttribute("aria-label", label);
+    button.title = label;
+    button.setAttribute("aria-pressed", String(pinned));
+  }
+  gallery.addEventListener("click", (event) => {
+    const button = event.target.closest(".tile-pin");
+    if (!button) return;
+    const tile = button.closest("figure");
+    if (pinnedTile === tile) {
+      pinnedTile = null;
+      followPresentation = false;
+    } else pinnedTile = tile;
+    scheduleGalleryLayout();
+    // Moving a focused tile can clear browser focus; retain keyboard access.
+    requestAnimationFrame(() => button.focus({ preventScroll: true }));
+  });
+  $("gallery-view").onclick = () => {
+    pinnedTile = null;
+    followPresentation = false;
+    scheduleGalleryLayout();
+  };
+  $("follow-presentation").onclick = () => {
+    pinnedTile = null;
+    followPresentation = true;
+    scheduleGalleryLayout();
+  };
 
   let galleryFrame = 0;
   function layoutGallery() {
     galleryFrame = 0;
-    const count = gallery.children.length;
+    const tiles = [...gallery.querySelectorAll("figure")];
+    tiles.forEach(prepareTile);
+    tiles.sort((a, b) => tileOrder.get(a) - tileOrder.get(b));
+    if (pinnedTile && !tiles.includes(pinnedTile)) pinnedTile = null;
+    const presentations = tiles.filter((tile) =>
+      tile.classList.contains("presenting"),
+    );
+    const featured =
+      pinnedTile || (followPresentation ? presentations.at(-1) : null);
+    const moveTile = (tile, parent) => {
+      if (tile.parentElement === parent) return;
+      parent.append(tile);
+      tile
+        .querySelector("video")
+        ?.play()
+        .catch(() => {});
+    };
+    $("view-controls").hidden = !featured && !presentations.length;
+    $("view-status").textContent = pinnedTile
+      ? `Pinned: ${tileLabel(pinnedTile)} · Only your view`
+      : featured
+        ? `Following ${tileLabel(featured)}`
+        : "Gallery view";
+    $("gallery-view").setAttribute("aria-pressed", String(!featured));
+    $("follow-presentation").hidden = !presentations.length;
+    $("follow-presentation").setAttribute(
+      "aria-pressed",
+      String(!!featured && !pinnedTile),
+    );
+    gallery.dataset.layout = featured ? "focus" : "gallery";
+    focusArea.hidden = !featured;
+    sidebar.hidden = !featured || tiles.length === 1;
+    gallery.dataset.sidebar = String(!sidebar.hidden);
+    if (featured) {
+      moveTile(featured, focusArea);
+      tiles
+        .filter((tile) => tile !== featured)
+        .forEach((tile) => moveTile(tile, sidebar));
+    } else {
+      // Preserve original participant order after any pin/presentation changes.
+      for (const [index, tile] of tiles.entries()) {
+        const current = [...gallery.children].filter(
+          (node) => node.tagName === "FIGURE",
+        )[index];
+        if (current !== tile) {
+          gallery.insertBefore(tile, current || null);
+          tile
+            .querySelector("video")
+            ?.play()
+            .catch(() => {});
+        }
+      }
+    }
+    const count = tiles.length;
     const style = getComputedStyle(gallery);
     const width =
       gallery.clientWidth -
@@ -26,6 +140,16 @@
     if (!count || width <= 0 || height <= 0) return;
     const columnGap = parseFloat(style.columnGap) || 0;
     const rowGap = parseFloat(style.rowGap) || 0;
+    if (featured) {
+      const bottom = width < 640 && height > width * 0.65;
+      gallery.dataset.rail = bottom ? "bottom" : "side";
+      gallery.style.setProperty(
+        "--rail-size",
+        `${bottom ? Math.min(124, height * 0.26) : Math.min(240, Math.max(110, width * 0.2), width * 0.34)}px`,
+      );
+      gallery.dataset.compact = "false";
+      return;
+    }
     const ratio = 16 / 9;
     let bestWidth = 0;
     // Choose the arrangement that gives every person the largest equal-size tile.
@@ -57,6 +181,9 @@
   new ResizeObserver(scheduleGalleryLayout).observe(gallery);
   new MutationObserver(scheduleGalleryLayout).observe(gallery, {
     childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ["class"],
   });
   window.addEventListener("circall:call-state", scheduleGalleryLayout);
 
@@ -287,6 +414,11 @@
   };
   function update() {
     const state = call.snapshot();
+    if (wasInCall && !state.inCall) {
+      pinnedTile = null;
+      followPresentation = true;
+    }
+    wasInCall = state.inCall;
     $("prejoin-notice").hidden = state.inCall;
     $("preview-camera").hidden = !!state.camera;
     $("stop-preview").disabled = state.inCall || state.busy || !state.preview;
@@ -312,11 +444,7 @@
     $("people-count").textContent = String(state.members.length);
     $("people-summary").textContent =
       `${state.members.length} ${state.inCall ? "in this call" : "in the waiting space"}`;
-    const mirror = state.presenting
-      ? "none"
-      : call.preferences.mirror
-        ? "scaleX(-1)"
-        : "none";
+    const mirror = call.preferences.mirror ? "scaleX(-1)" : "none";
     $("local").style.transform = mirror;
     if (settings.open) {
       const previewStream = state.camera

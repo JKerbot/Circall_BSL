@@ -178,19 +178,6 @@ module.exports = async function checkGallery(page) {
   await tiles(3);
   await page.screenshot({ path: ".tools/gallery-three.png" });
   await tiles(8);
-  await page.evaluate(() =>
-    document.querySelector("#local-tile").classList.add("presenting"),
-  );
-  assert.equal(
-    await page
-      .locator("#local-tile video")
-      .evaluate((video) => getComputedStyle(video).objectFit),
-    "contain",
-  );
-  await geometry("presentation/8 people", 8);
-  await page.evaluate(() =>
-    document.querySelector("#local-tile").classList.remove("presenting"),
-  );
   await page.screenshot({ path: ".tools/gallery-eight.png" });
   await page.locator("#fullscreen-toggle").click();
   await page.waitForFunction(() => !!document.fullscreenElement);
@@ -206,6 +193,7 @@ module.exports = async function checkGallery(page) {
   await tiles(8);
   await page.screenshot({ path: ".tools/gallery-mobile-eight.png" });
   await tiles(1);
+  await require("./focus-layout-check.cjs")(page, { settle, panel });
   await page.locator("#leave").click();
   await page.waitForFunction(() => !CircallCall.snapshot().inCall);
   for (const [width, height] of [
@@ -221,6 +209,6 @@ module.exports = async function checkGallery(page) {
   await page.setViewportSize({ width: 1440, height: 950 });
   await settle();
   console.log(
-    `PASS: adaptive gallery geometry (${checks + 3} cases), 1–8 tiles, join/leave counts, chat/people/closed panels, desktop/tablet/mobile, portrait/landscape, fullscreen, presentation and waiting space; no overlap, clipping or scrolling.`,
+    `PASS: adaptive gallery geometry (${checks + 2} cases), 1–8 tiles, join/leave counts, chat/people/closed panels, desktop/tablet/mobile, portrait/landscape, fullscreen and waiting space; no overlap, clipping or scrolling.`,
   );
 };

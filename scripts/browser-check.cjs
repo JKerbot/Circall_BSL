@@ -376,47 +376,13 @@ const assert = require("assert/strict");
   assert.equal(await alice.locator("#people-list .person-row").count(), 2);
   await alice.locator("#people-close").click();
   await alice.locator("#chat-toggle").click();
-  await alice.evaluate(() => {
-    navigator.mediaDevices.getDisplayMedia = async () => {
-      const canvas = document.createElement("canvas");
-      canvas.width = 960;
-      canvas.height = 540;
-      const ctx = canvas.getContext("2d");
-      ctx.fillStyle = "#800000";
-      ctx.fillRect(0, 0, 960, 540);
-      ctx.fillStyle = "#f6c343";
-      ctx.fillRect(60, 60, 350, 180);
-      return canvas.captureStream(15);
-    };
+  await require("./presentation-check.cjs")({
+    alice,
+    bob,
+    pageFor,
+    relay,
+    base,
   });
-  await alice.locator("#screen-share").click();
-  await bob.waitForFunction(
-    () => document.querySelector("#videos figure.presenting") !== null,
-  );
-  assert.equal(
-    await alice.locator("#screen-share").getAttribute("aria-pressed"),
-    "true",
-  );
-  await alice.locator("#video-toggle").click();
-  assert.equal(await alice.evaluate(() => stream.getVideoTracks().length), 0);
-  assert.equal(
-    await bob.locator("#videos figure.presenting.camera-off").count(),
-    0,
-  );
-  await alice.evaluate(() =>
-    presentation.getVideoTracks()[0].dispatchEvent(new Event("ended")),
-  );
-  await bob.waitForFunction(
-    () => document.querySelector("#videos figure.presenting") === null,
-  );
-  assert.equal(
-    await alice.locator("#screen-share").getAttribute("aria-pressed"),
-    "false",
-  );
-  await alice.locator("#video-toggle").click();
-  await bob.waitForFunction(
-    () => document.querySelector("#videos figure.camera-off") === null,
-  );
   await alice.locator("#hand-toggle").click();
   await alice.locator("#fullscreen-toggle").click();
   await alice.waitForFunction(() => document.fullscreenElement !== null);
@@ -547,7 +513,7 @@ const assert = require("assert/strict");
     false,
   );
   console.log(
-    "PASS: device permission/missing/busy errors, virtual-camera fallback, live preview/reuse, device switching and release, settings/mirror, screen sharing and restoration, raised hands, participant/chat panels, fullscreen, navigation drawer, desktop/mobile layouts, two real browser media peers with simulated auth/signaling, chat and leave/rejoin.",
+    "PASS: device permission/missing/busy errors, virtual-camera fallback, live preview/reuse, device switching and release, settings/mirror, separate camera/screen sharing, raised hands, participant/chat panels, fullscreen, navigation drawer, desktop/mobile layouts, real browser media peers with simulated auth/signaling, chat and leave/rejoin.",
   );
   await browser.close();
 })().catch((e) => {

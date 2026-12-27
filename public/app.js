@@ -40,11 +40,9 @@ let oldestFetched = Infinity;
 let chatLatestRequest = 0;
 function refreshTiles() {
   const inCall = selfId !== null;
-  const hasVideo = !!outgoingTrack("video") && (presentation || enabled.video);
+  const hasVideo = !!liveTrack("video") && enabled.video;
   document.body.classList.toggle("in-call", inCall);
-  document
-    .getElementById("local-tile")
-    .classList.toggle("presenting", !!presentation);
+  syncLocalPresentation();
   document.getElementById("local-tile").dataset.hand = String(raisedHand);
   document.getElementById("participant-count").textContent = inCall
     ? `${participants.size + 1} / 8 in call`
@@ -70,7 +68,7 @@ function broadcastMedia() {
   for (const participant of participants.values())
     sendSignal(participant.id, {
       type: "media",
-      video: !!outgoingTrack("video") && (!!presentation || enabled.video),
+      video: !!liveTrack("video") && enabled.video,
       audio: enabled.audio,
       sharing: !!presentation,
       hand: raisedHand,
@@ -235,6 +233,7 @@ function removeParticipant(id) {
   meters.get(participant.tile)?.();
   meters.delete(participant.tile);
   participant.tile.remove();
+  participant.presentationTile?.remove();
   setChatReady(selfId !== null);
   setStatus(
     participants.size
@@ -245,6 +244,8 @@ function removeParticipant(id) {
 function addParticipant(id, user) {
   if (participants.has(id)) return participants.get(id);
   const tile = document.createElement("figure");
+  tile.dataset.tileKey = `camera-${id}`;
+  tile.dataset.tileLabel = user.name;
   const fallback = document.createElement("div");
   fallback.className = "tile-fallback";
   const hint = document.createElement("small");
@@ -274,11 +275,73 @@ function addParticipant(id, user) {
     candidates: [],
     tileState,
     hint,
+    screenStream: new MediaStream(),
+    presentationTile: null,
   };
   participants.set(id, participant);
   setChatReady(true);
   setStatus(`${participants.size + 1} participant(s) in the call.`);
   return participant;
+}
+function presentationTile(user, key, local = false) {
+  const tile = document.createElement("figure");
+  tile.className = "presenting";
+  tile.dataset.tileKey = key;
+  tile.dataset.tileLabel = `${user.name}'s presentation`;
+  const fallback = document.createElement("div");
+  fallback.className = "tile-fallback";
+  const hint = document.createElement("small");
+  hint.textContent = "Connecting to the presentation…";
+  fallback.append(avatar(user), hint);
+  const video = document.createElement("video");
+  video.autoplay = true;
+  video.playsInline = true;
+  video.muted = true;
+  const caption = document.createElement("figcaption");
+  const name = document.createElement("span");
+  name.className = "person";
+  name.textContent = local
+    ? "Your presentation"
+    : `${user.name}'s presentation`;
+  const state = document.createElement("span");
+  state.className = "tile-state";
+  state.textContent = "Presenting";
+  caption.append(name, state);
+  tile.append(fallback, video, caption);
+  videos.append(tile);
+  return tile;
+}
+function syncLocalPresentation() {
+  let tile = document.getElementById("local-presentation");
+  if (!presentation) {
+    tile?.remove();
+    return;
+  }
+  if (!tile) {
+    tile = presentationTile(profileUser, "local-screen", true);
+    tile.id = "local-presentation";
+  }
+  const video = tile.querySelector("video");
+  if (video.srcObject !== presentation) {
+    video.srcObject = presentation;
+    video.play().catch(() => {});
+  }
+}
+function syncRemotePresentation(participant) {
+  if (!participant.media?.sharing) {
+    participant.presentationTile?.remove();
+    participant.presentationTile = null;
+    return;
+  }
+  participant.presentationTile ||= presentationTile(
+    participant.user,
+    `screen-${participant.id}`,
+  );
+  const video = participant.presentationTile.querySelector("video");
+  if (video.srcObject !== participant.screenStream) {
+    video.srcObject = participant.screenStream;
+    video.play().catch(() => {});
+  }
 }
 function cleanup(message) {
   generation++;
@@ -316,6 +379,7 @@ function sendSignal(id, data) {
 function createPeer(participant, answering = false) {
   const current = new RTCPeerConnection({ iceServers });
   const incoming = new MediaStream();
+  participant.screenStream = new MediaStream();
   participant.peer = current;
   if (!answering) {
     for (const kind of ["audio", "video"]) {
@@ -325,6 +389,10 @@ function createPeer(participant, answering = false) {
         streams: [stream],
       });
     }
+    current.addTransceiver(presentationTrack() || "video", {
+      direction: "sendrecv",
+      streams: presentation ? [presentation] : [],
+    });
   }
   current.onicecandidate = (event) => {
     if (
@@ -341,6 +409,14 @@ function createPeer(participant, answering = false) {
   };
   current.ontrack = (event) => {
     if (participant.peer === current) {
+      const videoSlots = current
+        .getTransceivers()
+        .filter((item) => item.receiver.track.kind === "video");
+      if (event.track.kind === "video" && event.transceiver === videoSlots[1]) {
+        participant.screenStream.addTrack(event.track);
+        syncRemotePresentation(participant);
+        return;
+      }
       incoming.addTrack(event.track);
       participant.video.srcObject = incoming;
       participant.video.play().catch(() => {
@@ -437,14 +513,11 @@ async function handleMessage(text, myGeneration) {
   const data = message.data;
   if (data.type === "media") {
     participant.tile.classList.toggle("camera-off", data.video === false);
-    participant.tile.classList.toggle("presenting", data.sharing === true);
     participant.tile.dataset.hand = String(data.hand === true);
     participant.media = data;
-    participant.tileState.textContent = data.sharing
-      ? "Presenting"
-      : data.audio === false
-        ? "Mic off"
-        : "In call";
+    participant.tileState.textContent =
+      data.audio === false ? "Mic off" : "In call";
+    syncRemotePresentation(participant);
     participant.hint.textContent =
       data.video === false ? "Camera is off" : "Connecting...";
     window.dispatchEvent(new Event("circall:call-state"));
@@ -459,11 +532,17 @@ async function handleMessage(text, myGeneration) {
       !participants.has(message.from)
     )
       return;
+    const videoSlots = current
+      .getTransceivers()
+      .filter((item) => item.receiver.track.kind === "video");
     for (const transceiver of current.getTransceivers()) {
       const kind = transceiver.receiver.track.kind;
+      const screen = kind === "video" && transceiver === videoSlots[1];
       transceiver.direction = "sendrecv";
-      transceiver.sender.setStreams(stream);
-      const track = outgoingTrack(kind);
+      transceiver.sender.setStreams(
+        ...(screen ? (presentation ? [presentation] : []) : [stream]),
+      );
+      const track = screen ? presentationTrack() : outgoingTrack(kind);
       if (track) await transceiver.sender.replaceTrack(track);
     }
     for (const candidate of participant.candidates)
@@ -559,11 +638,14 @@ function liveTrack(kind) {
   );
 }
 function outgoingTrack(kind) {
-  return kind === "video"
-    ? presentation
-        ?.getVideoTracks()
-        .find((track) => track.readyState === "live") || liveTrack(kind)
-    : liveTrack(kind);
+  return liveTrack(kind);
+}
+function presentationTrack() {
+  return (
+    presentation
+      ?.getVideoTracks()
+      .find((track) => track.readyState === "live") || null
+  );
 }
 function captureConstraints(kind, deviceId) {
   if (kind === "audio")
@@ -699,7 +781,7 @@ function attachTrack(track) {
   track.addEventListener("unmute", refreshTiles);
 }
 function playLocal() {
-  localVideo.srcObject = presentation || stream;
+  localVideo.srcObject = stream;
   localVideo.play().catch(() => {});
   refreshTiles();
 }
@@ -707,9 +789,14 @@ async function replaceOutgoing(kind, track) {
   const changed = [];
   try {
     for (const participant of participants.values()) {
-      const transceiver = participant.peer
+      const slots = participant.peer
         ?.getTransceivers()
-        .find((item) => item.receiver.track.kind === kind && !item.stopped);
+        .filter(
+          (item) =>
+            item.receiver.track.kind === (kind === "screen" ? "video" : kind) &&
+            !item.stopped,
+        );
+      const transceiver = slots?.[kind === "screen" ? 1 : 0];
       if (!transceiver) continue;
       const previous = transceiver.sender.track;
       await transceiver.sender.replaceTrack(track);
@@ -730,7 +817,7 @@ async function putLocalTrack(kind, track, version = generation) {
     return;
   }
   const old = liveTrack(kind);
-  if (!(kind === "video" && presentation)) await replaceOutgoing(kind, track);
+  await replaceOutgoing(kind, track);
   // An asynchronous switch must not reopen a device after leaving.
   if (version !== generation) {
     track.stop();
@@ -826,7 +913,7 @@ async function toggleMedia(kind, button) {
       } else {
         const track = liveTrack(kind);
         if (kind === "video" && track) {
-          if (!presentation) await replaceOutgoing(kind, null);
+          await replaceOutgoing(kind, null);
           stream.removeTrack(track);
           track.stop();
         } else if (track) track.enabled = false;
@@ -874,12 +961,12 @@ async function stopPresentation() {
   if (!display) return;
   presentation = null;
   display.getTracks().forEach((track) => track.stop());
-  try {
-    await replaceOutgoing("video", enabled.video ? liveTrack("video") : null);
-  } finally {
-    playLocal();
-    broadcastMedia();
-  }
+  const version = generation;
+  refreshTiles();
+  broadcastMedia();
+  return queueMedia(async () => {
+    if (version === generation) await replaceOutgoing("screen", null);
+  });
 }
 async function togglePresentation() {
   if (presentation) return stopPresentation();
@@ -896,23 +983,35 @@ async function togglePresentation() {
     display.getTracks().forEach((track) => track.stop());
     return;
   }
-  try {
-    await replaceOutgoing("video", display.getVideoTracks()[0]);
-  } catch (error) {
-    display.getTracks().forEach((track) => track.stop());
-    throw error;
-  }
-  if (version !== generation) {
-    display.getTracks().forEach((track) => track.stop());
-    return;
-  }
-  presentation = display;
-  display.getVideoTracks()[0].addEventListener("ended", () => {
-    if (presentation === display)
-      stopPresentation().catch((error) => showError(error.message));
+  return queueMedia(async () => {
+    if (
+      version !== generation ||
+      display.getVideoTracks()[0].readyState !== "live"
+    ) {
+      display.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    presentation = display;
+    display.getVideoTracks()[0].addEventListener("ended", () => {
+      if (presentation === display)
+        stopPresentation().catch((error) => showError(error.message));
+    });
+    try {
+      await replaceOutgoing("screen", display.getVideoTracks()[0]);
+      if (version !== generation) {
+        display.getTracks().forEach((track) => track.stop());
+        return;
+      }
+    } catch (error) {
+      if (presentation === display) presentation = null;
+      display.getTracks().forEach((track) => track.stop());
+      refreshTiles();
+      broadcastMedia();
+      throw error;
+    }
+    refreshTiles();
+    broadcastMedia();
   });
-  playLocal();
-  broadcastMedia();
 }
 
 join.addEventListener("click", async () => {

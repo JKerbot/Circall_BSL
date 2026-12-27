@@ -11,6 +11,7 @@ These are group tasks. Do not replace live evidence with the browser test previe
 - [ ] Test Google sign-in, logout, and GitHub sign-in separately; capture screenshots.
 - [ ] All group members sign in at the same shared URL and join simultaneously.
 - [ ] Each member shows camera/microphone toggles and sends a chat message.
+- [ ] Present a screen: show the large presentation and participant strip, then pin/unpin a camera and the presentation. Show Gallery and Follow presentation, and confirm the presenter's camera remains available.
 - [ ] Leave and reopen the same call link to show saved messages. Show the host editing its title, schedule, duration, and description; confirm guests see the updated details and cannot edit them.
 - [ ] Verify remote audio/video across different networks; configure TURN if necessary.
 - [ ] Record the full-group call with names and live chat visible.
