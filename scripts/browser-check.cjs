@@ -523,27 +523,7 @@ const assert = require("assert/strict");
       document.querySelector("#participant-count").textContent ===
       "1 / 8 in call",
   );
-  await alice.evaluate(() => {
-    const videos = document.querySelector("#videos");
-    for (let i = 1; i < 8; i++) {
-      const tile = document.querySelector("#local-tile").cloneNode(true);
-      tile.removeAttribute("id");
-      tile.querySelectorAll("[id]").forEach((n) => n.removeAttribute("id"));
-      videos.append(tile);
-    }
-    videos.dataset.count = "8";
-  });
-  assert(
-    await alice.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  );
-  await alice.setViewportSize({ width: 1440, height: 950 });
-  assert(
-    await alice.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  );
+  await require("./gallery-check.cjs")(alice);
   assert.equal(errors.length, 0, errors.join("\n"));
   await alice.locator("#logout").click();
   await alice.locator("#login").waitFor({ state: "visible" });

@@ -4,10 +4,61 @@
   const nav = $("site-navigation");
   const settings = $("device-settings");
   const workspace = $("call-view");
+  const gallery = $("videos");
   let navOpener = $("nav-toggle");
   let panel = matchMedia("(max-width: 900px)").matches ? "none" : "chat";
   let rosterKey = "";
   let screenBusy = false;
+
+  let galleryFrame = 0;
+  function layoutGallery() {
+    galleryFrame = 0;
+    const count = gallery.children.length;
+    const style = getComputedStyle(gallery);
+    const width =
+      gallery.clientWidth -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight);
+    const height =
+      gallery.clientHeight -
+      parseFloat(style.paddingTop) -
+      parseFloat(style.paddingBottom);
+    if (!count || width <= 0 || height <= 0) return;
+    const columnGap = parseFloat(style.columnGap) || 0;
+    const rowGap = parseFloat(style.rowGap) || 0;
+    const ratio = 16 / 9;
+    let bestWidth = 0;
+    // Choose the arrangement that gives every person the largest equal-size tile.
+    // Flex wrapping centers a partially filled final row without reordering people.
+    for (let columns = 1; columns <= count; columns++) {
+      const rows = Math.ceil(count / columns);
+      const tileWidth = Math.min(
+        (width - columnGap * (columns - 1)) / columns,
+        ((height - rowGap * (rows - 1)) / rows) * ratio,
+      );
+      if (tileWidth > bestWidth) bestWidth = tileWidth;
+    }
+    // Round down so fractional CSS pixels never force an extra wrapped row.
+    const tileWidth = Math.max(0, Math.floor(bestWidth * 100) / 100);
+    const tileHeight = Math.floor((tileWidth / ratio) * 100) / 100;
+    gallery.style.setProperty("--tile-width", `${tileWidth}px`);
+    gallery.style.setProperty("--tile-height", `${tileHeight}px`);
+    gallery.style.setProperty(
+      "--tile-avatar-size",
+      `${Math.min(84, tileHeight * 0.28)}px`,
+    );
+    gallery.dataset.compact = String(tileWidth < 250 || tileHeight < 150);
+  }
+  function scheduleGalleryLayout() {
+    if (!galleryFrame) galleryFrame = requestAnimationFrame(layoutGallery);
+  }
+  // The gallery's allocated space changes with panels, fullscreen, notices and
+  // toolbar wrapping. Observe that space rather than only the browser width.
+  new ResizeObserver(scheduleGalleryLayout).observe(gallery);
+  new MutationObserver(scheduleGalleryLayout).observe(gallery, {
+    childList: true,
+  });
+  window.addEventListener("circall:call-state", scheduleGalleryLayout);
 
   function openNavigation(opener) {
     navOpener = opener;

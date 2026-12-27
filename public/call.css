@@ -244,30 +244,29 @@
   height: 17px;
 }
 #call-view .videos {
-  display: grid;
-  flex: 1;
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  min-width: 0;
   min-height: 0;
-  overflow: auto;
+  overflow: hidden;
   width: 100%;
   gap: 12px;
   align-content: center;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  justify-content: center;
   padding: 4px 2px;
-  margin: auto 0;
+  margin: 0;
 }
-#call-view .videos[data-count="1"] {
-  grid-template-columns: minmax(0, 1fr);
-}
-#call-view .videos[data-count="1"] figure {
-  width: min(100%, 1100px);
-  justify-self: center;
-  aspect-ratio: 16/9;
-  max-height: 100%;
-  min-height: 0;
-}
-#call-view figure {
-  aspect-ratio: 16/9;
-  width: 100%;
+/* call-ui.js fits 16:9 tiles into both dimensions of the available gallery.
+   Explicit sizes prevent media/aspect ratios from overflowing a shrunken row. */
+#call-view .videos figure {
+  flex: 0 0 var(--tile-width, 100%);
+  width: var(--tile-width, 100%);
+  height: var(--tile-height, 0px);
+  aspect-ratio: auto;
+  min-width: 0;
+  max-width: none;
   max-height: none;
   min-height: 0;
   border-radius: 14px;
@@ -284,12 +283,6 @@
   background:
     radial-gradient(ellipse at top left, #67495740, transparent 70%), #2b252f;
 }
-#call-view .videos[data-count="5"],
-#call-view .videos[data-count="6"],
-#call-view .videos[data-count="7"],
-#call-view .videos[data-count="8"] {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
 #call-view video {
   inset: 0;
   object-fit: var(--video-fit);
@@ -303,8 +296,8 @@
   color: #cbb8c0;
 }
 #call-view .tile-fallback .avatar {
-  width: 84px;
-  height: 84px;
+  width: var(--tile-avatar-size, 84px);
+  height: var(--tile-avatar-size, 84px);
   color: #fbe0af;
   background: #74414c;
   font-size: 29px;
@@ -328,6 +321,11 @@
   border-radius: 7px;
   padding: 7px 10px;
   font-size: 11px;
+  min-width: 0;
+}
+#call-view .tile-state {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 #call-view .person .avatar {
   width: 19px;
@@ -337,6 +335,22 @@
   bottom: 12px;
   left: 12px;
   right: 12px;
+}
+#call-view .videos[data-compact="true"] .tile-fallback small,
+#call-view .videos[data-compact="true"] .person .avatar {
+  display: none;
+}
+#call-view .videos[data-compact="true"] figcaption {
+  inset: auto 6px 6px;
+  gap: 4px;
+}
+#call-view .videos[data-compact="true"] .person {
+  padding: 4px 6px;
+  font-size: 9px;
+}
+#call-view .videos[data-compact="true"] .tile-state {
+  padding: 4px;
+  font-size: 8px;
 }
 #call-view figure[data-hand="true"]::after {
   content: "✋";
@@ -811,15 +825,9 @@
   #call-view .videos {
     gap: 8px;
   }
-  #call-view .videos[data-count="5"],
-  #call-view .videos[data-count="6"],
-  #call-view .videos[data-count="7"],
-  #call-view .videos[data-count="8"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   #call-view .tile-fallback .avatar {
-    width: 48px;
-    height: 48px;
+    width: min(48px, var(--tile-avatar-size, 48px));
+    height: min(48px, var(--tile-avatar-size, 48px));
     font-size: 20px;
   }
   #call-view .tile-fallback small {

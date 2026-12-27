@@ -42,6 +42,7 @@ public/dashboard.css        Dashboard and scheduling dialog styling
 scripts/setup-codespaces.sh Runtime/package installation and initial config
 scripts/check-secrets.ps1   Sensitive path check for index and Git history
 scripts/browser-check.cjs   Local browser integration checks
+scripts/gallery-check.cjs   Participant tile geometry checks used by browser checks
 scripts/dashboard-check.cjs Isolated BSL/SQLite and dashboard integration checks
 scripts/security-check.cjs  Codespaces proxy/CSRF/logout regression checks
 docs/DEMO-CHECKLIST.md       Recording and submission checklist
@@ -53,7 +54,7 @@ Calls use separate rooms, with at most eight signaling clients per room and 64 a
 
 ## Camera preview and call controls
 
-The call window uses a dark video gallery, maroon/gold accents, and a bottom control dock. **Camera ready** / **Mic ready** before joining describes your selection for the call; it does not mean those devices are already open. Use **Preview camera** to open a real local preview, or **Settings > Test camera**. Previewing does not join a room or send your video to other people. Joining reuses the preview track. **Stop preview** releases the devices when you are outside a call.
+The call window uses a dark video gallery, maroon/gold accents, and a bottom control dock. The adaptive gallery fits 1–8 equal-size, 16:9 tiles into the available width and height, centers incomplete rows, and keeps the controls visible. It rearranges when people join/leave, panels open/close, the window resizes, or fullscreen changes. **Camera ready** / **Mic ready** before joining describes your selection for the call; it does not mean those devices are already open. Use **Preview camera** to open a real local preview, or **Settings > Test camera**. Previewing does not join a room or send your video to other people. Joining reuses the preview track. **Stop preview** releases the devices when you are outside a call.
 
 **Settings** lists named camera and microphone inputs, a microphone test/level meter, video quality, mirror preview, video framing, and noise suppression. Choose your physical **HD Webcam** instead of an unavailable virtual/NDI camera. The device controller prefers labeled physical devices and tries another physical input after missing/busy/unsupported-device failures; it does not bypass denied permissions. Live camera/microphone selection replaces the outgoing track for existing peers. Quality and noise preferences apply the next time the corresponding device starts; framing/mirroring update immediately. Choices stay in the local browser, not on the server. [Browser media-device reference](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/enumerateDevices).
 
@@ -188,7 +189,7 @@ var rtcIceServers = [
 
 The frontend is separated into HTML, CSS, and JavaScript. All lab DOM IDs are preserved, including `login`, `app`, `videos`, `local`, `identity`, `status`, media controls, session/error states, and chat elements.
 
-The responsive grid grows with the participant count. CSS switches the layout for seven/eight tiles, and a mobile breakpoint moves chat into a drawer:
+`call-ui.js` observes the gallery's available space and participant tiles. It evaluates the possible row/column arrangements and chooses the largest equal-size 16:9 tiles that fit both dimensions, including gaps. Explicit tile sizes prevent overlap; flex wrapping centers the final row. A mobile breakpoint moves chat into a drawer. The participant count remains available for the call status:
 
 ```javascript
 videos.dataset.count = String(participants.size + 1);
@@ -246,6 +247,8 @@ powershell -ExecutionPolicy Bypass -File scripts/check-secrets.ps1
 The browser harness expects the local HTTPS server above on port 8443 and Chrome for Windows. It uses synthetic media and simulated authenticated profiles/signaling to check two real browser WebRTC peers, message escaping, media indicators, leave/rejoin, and desktop/mobile overflow. It also checks real BSL unauthenticated API responses and rejected cross-origin logout. It does not verify real OAuth token exchange, Codespaces forwarding, or a full-group internet call. Linux users may set `CIRCALL_CHROME_PATH` to their installed Chrome/Chromium binary. The test creates screenshots in `docs/` and `.tools/`.
 
 Run the new dashboard integration check with `node scripts/dashboard-check.cjs`. It starts its own **loopback-only** BSL fixture on port 8444 with a separate ignored database/config and synthetic OAuth sessions, then stops it. It verifies real BSL/SQLite scheduling, copyable links, time-zone conversion, per-account access, SQL/HTML input handling, sign-in returning to an invitation, saved invitations, real browser media and room-separated chat/signaling, cancellation rules, eight-client capacity, history, restart persistence, and mobile layouts. It uses local `cert/` files, Chrome, BSL, and installed `http`/`sqlite` packages. It never adds a test sign-in route to the production server. Set `CIRCALL_BSL_PATH` if your runtime is elsewhere.
+
+Set `CIRCALL_CHECK_UI=1` when running the dashboard check to also run the browser checks against its isolated server. The included `gallery-check.cjs` exercises 1–8 synthetic tiles across desktop, tablet, phone, portrait/landscape, chat/people panels, fullscreen, presentation, and the waiting space. It checks actual tile rectangles for overlap, clipping, consistent aspect ratio, centered rows, visible controls, and unwanted scrolling. This checks layout separately from real group media connectivity.
 
 `node scripts/security-check.cjs` starts a separate loopback HTTP fixture on port 8445 with synthetic sessions and a disposable database. It simulates the rewritten Codespaces Origin and verifies session-bound CSRF for mutations and WebSockets, rejects missing/wrong-session tokens and unrelated origins, and checks that logout clears the cookie/session and disconnects active call sockets. No real credentials are loaded into either fixture. CSRF tokens are separate from the HttpOnly login cookie, are cleared on logout/restart, and expire with the session window; they are not OAuth client secrets.
 
