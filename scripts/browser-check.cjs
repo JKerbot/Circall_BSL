@@ -104,7 +104,7 @@ const assert = require("assert/strict");
       }),
   );
   assert(rejectedSocket, "Unauthenticated WebSocket must close");
-  await login.screenshot({ path: "docs/login-screen.png", fullPage: true });
+  await login.screenshot({ path: ".tools/login-preview.png", fullPage: true });
   await login.setViewportSize({ width: 390, height: 844 });
   assert(
     await login.evaluate(
@@ -332,7 +332,7 @@ const assert = require("assert/strict");
   );
   await alice.locator("#video-quality").selectOption("360");
   await alice.screenshot({
-    path: "docs/settings-design-preview.png",
+    path: ".tools/settings-preview.png",
     fullPage: true,
   });
   await alice.locator("#settings-close").click();
@@ -431,7 +431,7 @@ const assert = require("assert/strict");
   );
   await alice.evaluate(() => document.querySelector(".chat-entry").remove());
   await alice.screenshot({
-    path: "docs/call-design-preview.png",
+    path: ".tools/call-preview.png",
     fullPage: true,
   });
   await alice.setViewportSize({ width: 390, height: 844 });

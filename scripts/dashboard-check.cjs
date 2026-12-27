@@ -195,7 +195,7 @@ const errors = [];
     () => document.querySelector("#stat-upcoming").textContent === "1",
   );
   await alice.page.screenshot({
-    path: path.join(root, "docs/dashboard-design-preview.png"),
+    path: path.join(root, ".tools/dashboard-preview.png"),
     fullPage: true,
   });
   let aliceData = await (

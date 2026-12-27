@@ -2,11 +2,22 @@
 
 A team call for your circle, with a maroon and golden yellow theme inspired by the supplied MSU-IIT reference. A browser-based gathering space with Google/GitHub OAuth, a personal dashboard, call scheduling, persistent attendance history, group video calling, and live chat. Built for the OAuth 2.0 & WebRTC laboratory using **BSL v1.3.4** and the [course starter](https://github.com/msuiit-ph/BSL_OAuth_and_WebRTC). The starter's MIT license is retained in `LICENSE`.
 
-**Status:** implemented and locally checked on Windows with BSL v1.3.4. Google sign-in and the physical webcam preview have been verified locally. GitHub OAuth credentials, Codespaces deployment, full-group verification, and submission evidence are still pending. This README is a report draft until your group fills those items in.
+**Status — updated 2026-12-27:** implemented and checked with BSL v1.3.4. The group reports its shared Codespaces app is working and has supplied real screenshots of the login page, signed-in dashboard, and five-person call with chat. Today's gallery, persistent-chat, host-editing, presentation, and pinning updates passed the automated browser/integration checks. Provider-specific Google/GitHub sign-in evidence, group-environment terminal logs, the screen recording, and final submission remain to be completed.
+
+## Current features and latest updates — 2026-12-27
+
+- Added the Circall identity, maroon/golden-yellow theme, redesigned login/call screens, and collapsible navigation drawer.
+- Added the dashboard, upcoming/scheduled calls, account-specific attendance history, saved invitations, and shareable room links.
+- Fixed device preview/selection and Codespaces request verification/logout; secrets remain in ignored local configuration.
+- Fixed overlapping tiles with an adaptive 1–8-person gallery that fits the available space and centers incomplete rows.
+- Saved room chat to SQLite, with original authors/timestamps, older-message loading, and reading after leaving, reloading, signing in again, or restarting the server.
+- Added host-only editing of call titles, descriptions, schedules, and durations while preserving invitation links and conversations.
+- Added a separate presentation tile with a large main view and side/bottom participant strip; camera and screen remain independent. Camera/presentation pinning, Gallery, and Follow presentation affect only the viewer's layout.
+- Recorded five group members and primary-developer credit, and replaced generated interface previews with the group's real screenshots below. Browser checks cover actual synthetic media tracks and 388 gallery/presentation layout cases; the real group-call image is separate evidence of the group's own call.
 
 ## Group members
 
-**John Kerby Cerda is the project lead and primary developer**, responsible for the application's implementation and integration. The supporting roles below are proposed assignments, pending completion and confirmation by each member. Add their actual results and supporting commits, PRs, test notes, or recording contributions before submission.
+**John Kerby Cerda is the project lead and primary developer**, responsible for the application's implementation and integration. All five members appear in the supplied group-call screenshot. The additional supporting roles below are proposed assignments, pending completion and confirmation by each member. Add their actual results and supporting commits, PRs, test notes, or recording contributions before submission.
 
 | Member | GitHub username | Contributions / proposed supporting role |
 | --- | --- | --- |
@@ -20,13 +31,15 @@ A team call for your circle, with a maroon and golden yellow theme inspired by t
 
 The split-screen login uses a custom Circall wordmark, an overlapping-circle logo, CSS illustrations, maroon surfaces, golden yellow accents, serif headings, and Google/GitHub sign-in buttons. The call screen provides a responsive grid for up to eight participants, profile/initial fallbacks, audio activity borders, remote media indicators, a call-control dock, and a mobile chat drawer. Chat uses escaped text, timestamps, sender avatars, and separate incoming/outgoing bubbles.
 
-Actual login screen served by the local BSL HTTPS server:
+Real login screenshot supplied by the group in `Screenshot.pdf` (page 1):
 
-![Circall login screen](docs/login-screen.png)
+![Circall real login page with Google and GitHub sign-in options](docs/evidence/login.jpg)
 
-Call design preview from automated testing with **simulated authentication/signaling and synthetic camera feeds**. This is not evidence of Google/GitHub authentication or a full-group call:
+Real five-person call supplied by the group in `Screenshot.pdf` (page 2), showing participant video tiles, call controls, and chat:
 
-![Call design preview with synthetic media](docs/call-design-preview.png)
+![Circall real five-person group call with video tiles and chat](docs/evidence/group-call.jpg)
+
+These images were extracted without visual edits from the supplied PDF. The login screenshot shows both provider options; the signed-in dashboard below shows an authenticated session. Separate evidence identifying a successful Google login and a successful GitHub login is still needed. See [screenshot sources and scope](docs/evidence/README.md).
 
 ## Files and architecture
 
@@ -75,10 +88,6 @@ Each tile has a **pin icon** with a keyboard-accessible Pin/Unpin label. Pin a c
 
 The header's logo or three-bar menu opens a collapsible side navigation drawer on every authenticated page. Dashboard, upcoming calls, schedules, and history are in that drawer; there is no separate Dashboard button in the call header. Native dialogs provide keyboard focus management and Escape dismissal.
 
-Settings preview below uses a synthetic test camera, not a photo from the user's webcam:
-
-![Circall call settings design preview](docs/settings-design-preview.png)
-
 On 2026-12-27, the local **HD Webcam** was checked through Circall's actual preview button: live 1280×720 video appeared, the call remained unjoined, and stopping preview released the track. No webcam images were saved. This verifies the device/application path in the test browser; each user's normal browser still requires its own media permission.
 
 ## Dashboard, scheduling, and call links
@@ -96,9 +105,9 @@ After signing in, `/` opens your dashboard. **Start a call** creates an instant 
 - **Call history** records each actual join/leave visit, including rejoining the same room. Opening a link alone is not attendance.
 - A guest opens a link, signs in, returns to that room, and can choose **Save call** to keep it on their dashboard. Joining also saves the room automatically.
 
-Dashboard design preview from the isolated test server, using synthetic accounts and schedules:
+Real signed-in dashboard supplied by the group in `Screenshot.pdf` (page 1), showing the signed-in identity, scheduled calls, and attendance counters:
 
-![Circall dashboard design preview](docs/dashboard-design-preview.png)
+![Circall real signed-in dashboard with scheduled calls and history counters](docs/evidence/dashboard.jpg)
 
 Anyone signed in who possesses an active room link can join it. Links are not restricted to an email invite list; no invitation emails or calendar reminders are sent. Scheduling times are advisory: participants may enter early or rejoin after the planned end. Cancelling disables future admission. Each room's signaling and chat are checked on the server and cannot target another room.
 
@@ -139,7 +148,12 @@ bzg run
 
 Do not expose the internal plain HTTP listener directly on the internet. `enableTls = false` is intended for the HTTPS terminating proxy. Secure cookies and browser media permissions use the external HTTPS origin.
 
-Codespaces may rewrite a browser's `Origin` to `http://localhost:8000` on the internal hop. Circall recognizes that exact internal alias only with TLS disabled and an HTTPS `.app.github.dev` base URL, and still requires the session-bound CSRF token. Other origins, missing tokens, and tokens from another session are rejected. Keep `baseUrl` set to your public HTTPS address; do not change it to localhost to work around an origin error. This forwarding behavior is reported in [GitHub's community discussion](https://github.com/orgs/community/discussions/147513). If updating an existing Codespace, stop the app, run `git pull --ff-only`, restart with `bzg run`, and refresh browser tabs so the client and server use the same verification flow. Schedules/history remain in the ignored database; users sign in again after a server restart.
+Codespaces may rewrite a browser's `Origin` to `http://localhost:8000` on the internal hop. Circall recognizes that exact internal alias only with TLS disabled and an HTTPS `.app.github.dev` base URL, and still requires the session-bound CSRF token. Other origins, missing tokens, and tokens from another session are rejected. Keep `baseUrl` set to your public HTTPS address; do not change it to localhost to work around an origin error. This forwarding behavior is reported in [GitHub's community discussion](https://github.com/orgs/community/discussions/147513). To install today's updates, stop the app with Ctrl+C, run the commands below, and have every participant refresh with Ctrl+Shift+R and sign in again. The camera/screen update requires refreshed clients. Keep the ignored `circall.db`: schedules, saved chat, and attendance remain there across restarts, and the chat table is created automatically.
+
+```bash
+git pull --ff-only
+bzg run
+```
 
 ## OAuth configuration
 
@@ -251,7 +265,7 @@ Reading dependencies from package.json...
  Installed  'http' for arch=x86
 ```
 
-The app was launched through `bzg run` with local TLS on port 8443; HTTPS page/API responses and browser peer connections were checked. **Pending for the final report:** capture your group's own `bzg run` startup output, deployed URL, successful Google login, successful GitHub login, and all-member call. Do not label the synthetic call preview as submission evidence.
+The app was launched through `bzg run` with local TLS on port 8443; HTTPS page/API responses and browser peer connections were checked. The group also reports successful shared Codespaces use and has supplied the real five-person call, login-page, and signed-in dashboard images above. **Still needed for the final report:** group-environment version/install/startup logs with the deployed URL, separate successful Google and GitHub login evidence, and the all-member screen recording. The supplied screenshots do not show terminal output or identify which OAuth provider produced the signed-in session.
 
 Optional developer browser check (Node is only used by the test harness):
 
@@ -262,7 +276,7 @@ node scripts/browser-check.cjs
 powershell -ExecutionPolicy Bypass -File scripts/check-secrets.ps1
 ```
 
-The browser harness expects the local HTTPS server above on port 8443 and Chrome for Windows. It uses synthetic media and simulated authenticated profiles/signaling to check real browser WebRTC peers, message escaping, media indicators, leave/rejoin, and desktop/mobile overflow. It also checks real BSL unauthenticated API responses and rejected cross-origin logout. It does not verify real OAuth token exchange, Codespaces forwarding, or a full-group internet call. Linux users may set `CIRCALL_CHROME_PATH` to their installed Chrome/Chromium binary. The test creates screenshots in `docs/` and `.tools/`.
+The browser harness expects the local HTTPS server above on port 8443 and Chrome for Windows. It uses synthetic media and simulated authenticated profiles/signaling to check real browser WebRTC peers, message escaping, media indicators, leave/rejoin, and desktop/mobile overflow. It also checks real BSL unauthenticated API responses and rejected cross-origin logout. It does not verify real OAuth token exchange, Codespaces forwarding, or a full-group internet call. Linux users may set `CIRCALL_CHROME_PATH` to their installed Chrome/Chromium binary. Generated test previews go only to ignored `.tools/`, so rerunning checks cannot replace the real evidence in `docs/evidence/`.
 
 Run the new dashboard integration check with `node scripts/dashboard-check.cjs`. It starts its own **loopback-only** BSL fixture on port 8444 with a separate ignored database/config and synthetic OAuth sessions, then stops it. It verifies real BSL/SQLite scheduling, copyable links, time-zone conversion, per-account access, SQL/HTML input handling, sign-in returning to an invitation, saved invitations, real browser media and room-separated chat/signaling, cancellation rules, eight-client capacity, history, restart persistence, and mobile layouts. It uses local `cert/` files, Chrome, BSL, and installed `http`/`sqlite` packages. It never adds a test sign-in route to the production server. Set `CIRCALL_BSL_PATH` if your runtime is elsewhere.
 
@@ -288,16 +302,20 @@ The PowerShell checker verifies sensitive filenames in the index and reachable h
 
 ## Required final evidence and submission
 
-| Evidence                                                             | Status / location to fill                                     |
-| -------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Group member names, usernames, contributions                         | Pending                                                       |
-| Version, installation, and clean startup logs from group environment | Partially captured locally; group run pending                 |
-| Redesigned login screenshot                                          | `docs/login-screen.png`                                       |
-| Successful Google authentication screenshot                          | Pending                                                       |
-| Successful GitHub authentication screenshot                          | Pending                                                       |
-| All members simultaneously in a call with chat                       | Pending                                                       |
-| Screen recording link (anyone with link can view)                    | Pending                                                       |
-| Group GitHub repository URL                                          | [JKerbot/Circall_BSL](https://github.com/JKerbot/Circall_BSL) |
-| Private repository access for `jofelbatutay`                         | Pending if private                                            |
+| Evidence | Status / location |
+| --- | --- |
+| Group member names and usernames | All five listed in Group members above |
+| Contributions | Primary developer credited and five-person call participation documented; proposed supporting tasks still need completion/evidence |
+| Version, installation, and clean startup logs from group environment | Local version/install excerpt above; group startup/deployment logs pending |
+| Redesigned login screenshot | Supplied: [real login page](docs/evidence/login.jpg) |
+| Signed-in dashboard screenshot | Supplied: [real dashboard](docs/evidence/dashboard.jpg) |
+| Successful Google authentication screenshot | Provider-specific evidence pending; the login-page buttons alone do not establish success |
+| Successful GitHub authentication screenshot | Provider-specific evidence pending; the signed-in dashboard does not identify the provider |
+| All five members simultaneously in a call with chat | Supplied: [real group call](docs/evidence/group-call.jpg) |
+| Persistent chat, host editing, presentation/pinning | Implemented and covered by automated checks; demonstrate these flows in the group recording |
+| Screen recording link (anyone with link can view) | Pending |
+| Group GitHub repository URL | [JKerbot/Circall_BSL](https://github.com/JKerbot/Circall_BSL) |
+| Private repository access for `jofelbatutay` | Add the instructor if the repository is private |
+| MOLE submission | Repository and recording links still need submission by the group |
 
-Embed actual remaining screenshots in this README once captured. Follow [the demo checklist](docs/DEMO-CHECKLIST.md), upload the recording, verify its link while signed out, and submit **both repository and recording links on MOLE**. Group repository: [JKerbot/Circall_BSL](https://github.com/JKerbot/Circall_BSL). Instructor access (if private), the recording upload, and MOLE submission remain group tasks.
+The three supplied real screenshots are embedded above; add the remaining provider and terminal evidence once captured. Follow [the demo checklist](docs/DEMO-CHECKLIST.md), upload the recording, verify its link while signed out, and submit **both repository and recording links on MOLE**. Instructor access (if private), the recording upload, contribution evidence, and MOLE submission remain group tasks.
