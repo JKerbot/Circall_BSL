@@ -6,9 +6,15 @@ A team call for your circle, with a maroon and golden yellow theme inspired by t
 
 ## Group members
 
-| Member  | GitHub username | Actual contributions / PRs |
-| ------- | --------------- | -------------------------- |
-| To fill | To fill         | To fill                    |
+**John Kerby Cerda is the project lead and primary developer**, responsible for the application's implementation and integration. The supporting roles below are proposed assignments, pending completion and confirmation by each member. Add their actual results and supporting commits, PRs, test notes, or recording contributions before submission.
+
+| Member | GitHub username | Contributions / proposed supporting role |
+| --- | --- | --- |
+| **John Kerby Cerda** | [JKerBot](https://github.com/JKerBot) | **Project lead and primary developer:** application implementation; maroon/gold UI; OAuth and WebRTC integration; dashboard, scheduling and host editing; persistent chat; presentation and pinning; integration testing and deployment setup. |
+| Niel Rey Licanda | [nrey23](https://github.com/nrey23) | **Proposed — call/chat QA:** verify group calls, camera/microphone controls, reconnection, and saved conversations; document results. Pending completion. |
+| Renzo Pableo | [DQuasont](https://github.com/DQuasont) | **Proposed — OAuth/deployment verification:** check both sign-in providers, logout, shared Codespaces access, and setup instructions; document results. Pending completion. |
+| Jared Sombreno | [tiramisv](https://github.com/tiramisv) | **Proposed — feature/responsive QA:** check scheduling, host-only editing, gallery layouts, presentations, and pinning on desktop/mobile; document results. Pending completion. |
+| Morell Jed Cuizon | [morelljedcuizon](https://github.com/morelljedcuizon) | **Proposed — documentation/demo coordination:** collect screenshots and group evidence, coordinate the screen recording, and complete the README/submission checklist. Pending completion. |
 
 ## Interface
 
